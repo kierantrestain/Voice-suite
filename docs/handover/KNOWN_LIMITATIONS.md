@@ -16,6 +16,26 @@ Stated plainly so nothing is mistaken for verified.
   - Large GPU-oriented engines (VoxCPM2, CosyVoice 3 PyTorch, Dots-TTS, MOSS-TTS-v1.5, pyannote speaker diarisation)
   - These paths are covered by automated tests and upstream CI; Apple Silicon `arm64` desktop installers are built and smoke-tested on GitHub Actions `macos-15`.
 
+## Hosted site (0.6.1)
+
+- **Cloud voice cloning is verified with a mocked ElevenLabs API only.** The full
+  record → consent → save → clone → generate → play → download → reopen workflow runs
+  against the real Cloud handler and, on production, real Neon storage. Live
+  ElevenLabs cloning and synthesis need an ElevenLabs API key with voice and
+  text-to-speech permissions, entered under **Providers**; the build environment had
+  none and cannot reach `api.elevenlabs.io`.
+- **Spending limits use conservative estimates,** not provider invoices. Set limits in
+  the provider account too.
+- **Cloud storage is small by design:** 24 MiB of audio per account, 128 MiB per
+  database, 75-second references and 1,500-character scripts per take.
+- **Free Browser Mode is English only and does not clone voices.** Speech uses WebGPU
+  only when the browser grants an adapter; otherwise WebAssembly (slower, about 9 s for
+  a sentence on a 4-core CPU once the model is saved).
+- **Native storage after first speech is 2.51 GB on macOS arm64** (measured in CI: app
+  427 MB, Python runtime 1.999 GB, KittenTTS weights 82 MB). The Python runtime
+  dominates; making heavy optional dependencies install on demand is the next
+  reduction and was not done in this release.
+
 ## Distribution & Signing
 
 - **Unsigned desktop installers:** Apple Developer ID (`ELECTRON_MACOS_CSC_LINK`,
