@@ -258,7 +258,9 @@ class UntrustedLoopbackMiddleware:
                 from starlette.requests import HTTPConnection
                 from services.studio_sessions import SESSION_PREFIX, TICKET_PREFIX, desktop_pair_origin
 
-                connection = HTTPConnection(scope)
+                # Read a view with the ASGI defaults: a scope without headers or a
+                # query string (lifespan probes, other middleware) still classifies.
+                connection = HTTPConnection({"headers": [], "query_string": b"", **scope})
                 candidate = _credential_candidate(connection)
                 studio = candidate and candidate.value.startswith((SESSION_PREFIX, TICKET_PREFIX))
                 paired_origin = desktop_pair_origin()

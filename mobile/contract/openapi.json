@@ -4676,6 +4676,21 @@
     "title": "StreamOutputCapability",
     "type": "object"
    },
+   "StudioInviteRequest": {
+    "properties": {
+     "code": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Code",
+      "type": "string"
+     }
+    },
+    "required": [
+     "code"
+    ],
+    "title": "StudioInviteRequest",
+    "type": "object"
+   },
    "SysinfoResponse": {
     "additionalProperties": true,
     "description": "GET /sysinfo",
@@ -6712,6 +6727,83 @@
      }
     },
     "summary": "Create Session",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/auth/studio/invite": {
+   "post": {
+    "operationId": "create_studio_invite_api_auth_studio_invite_post",
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Create Studio Invite",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/auth/studio/redeem": {
+   "post": {
+    "operationId": "redeem_studio_invite_api_auth_studio_redeem_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StudioInviteRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     },
+     "422": {
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      },
+      "description": "Validation Error"
+     }
+    },
+    "summary": "Redeem Studio Invite",
+    "tags": [
+     "auth"
+    ]
+   }
+  },
+  "/api/auth/studio/session": {
+   "get": {
+    "operationId": "check_studio_session_api_auth_studio_session_get",
+    "responses": {
+     "200": {
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      },
+      "description": "Successful Response"
+     }
+    },
+    "summary": "Check Studio Session",
     "tags": [
      "auth"
     ]

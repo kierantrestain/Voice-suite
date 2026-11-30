@@ -89,7 +89,7 @@ try {
   assert.equal(clears, 0);
   await page
     .locator('summary')
-    .filter({ hasText: t('settings.storage_top_models') })
+    .filter({ hasText: t('settings.storage_manage_models') })
     .click();
   await page.getByText('Org/FixtureModel', { exact: true }).waitFor();
   const opened = page.waitForResponse((response) => response.url().endsWith('/export/reveal'));

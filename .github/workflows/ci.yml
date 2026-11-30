@@ -847,7 +847,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.result != 'skipped' && needs.changes.outputs.electron != 'false' && needs.changes.outputs.runtime != 'false' }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.platform == 'darwin' && startsWith(github.head_ref, 'release/') && 45 || 20 }}
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:

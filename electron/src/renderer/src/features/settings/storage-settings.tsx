@@ -110,7 +110,7 @@ export function StorageSettings() {
         )}
         {(query.isError || action.error) && (
           <p role="alert" className="p-4 text-sm text-destructive">
-            {action.error || t('tts_errors.backend_unreachable')}{' '}
+            {t(query.isError ? 'tts_errors.backend_unreachable' : 'common.error')}{' '}
             <Button size="sm" variant="ghost" onClick={() => void query.refetch()}>
               {t('common.retry')}
             </Button>
@@ -285,7 +285,7 @@ export function StorageSettings() {
             t('common.loading')
           ) : backup.isError ? (
             <p role="alert">
-              {action.error || t('tts_errors.backend_unreachable')}{' '}
+              {t('tts_errors.backend_unreachable')}{' '}
               <Button size="sm" variant="ghost" onClick={() => void backup.refetch()}>
                 {t('common.retry')}
               </Button>
