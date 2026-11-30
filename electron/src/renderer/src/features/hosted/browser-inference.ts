@@ -9,8 +9,23 @@ const KOKORO = 'onnx-community/Kokoro-82M-v1.0-ONNX';
 const WHISPER = 'Xenova/whisper-tiny.en';
 const WHISPER_REVISION = '79fb389fc764e7c395bd330e9531d9d32ada7049';
 
-function browserDevice(): 'webgpu' | 'wasm' {
-  return 'gpu' in navigator ? 'webgpu' : 'wasm';
+type GpuNavigator = Navigator & { gpu?: { requestAdapter(): Promise<unknown> } };
+let gpuAdapter: Promise<boolean> | undefined;
+
+/**
+ * WebGPU only when the browser actually grants an adapter. Many browsers expose
+ * `navigator.gpu` without one (no GPU, blocklisted driver, headless), and a
+ * failed WebGPU session can leave the runtime unable to start WebAssembly.
+ */
+async function browserDevice(): Promise<'webgpu' | 'wasm'> {
+  gpuAdapter ??= (async () => {
+    try {
+      return Boolean(await (navigator as GpuNavigator).gpu?.requestAdapter());
+    } catch {
+      return false;
+    }
+  })();
+  return (await gpuAdapter) ? 'webgpu' : 'wasm';
 }
 
 let speech: { model: KokoroTTS; device: 'webgpu' | 'wasm' } | undefined;
@@ -93,7 +108,7 @@ async function loadTranscription(run: LocalRun) {
 }
 
 async function runLocal<T>(work: (device: 'webgpu' | 'wasm') => Promise<T>): Promise<T> {
-  const device = browserDevice();
+  const device = await browserDevice();
   if (device === 'wasm') return work(device);
   try {
     return await work(device);
