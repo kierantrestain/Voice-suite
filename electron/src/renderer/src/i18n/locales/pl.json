@@ -4440,7 +4440,10 @@
     "browserDownload": "Pobieranie modelu… {{percent}}%",
     "browserCached": "Modele zapisane w tej przeglądarce: {{size}}",
     "browserClear": "Usuń pobrane modele",
-    "browserCancelled": "Pobieranie anulowane."
+    "browserCancelled": "Pobieranie anulowane.",
+    "modeCloudHelp": "Sklonuj swój głos i generuj mowę na własnym koncie ElevenLabs, OpenAI lub Groq. Zapisywane w Twoim prywatnym studiu.",
+    "modeBrowserHelp": "Bezpłatnie, bez konta. Angielska mowa i transkrypcja działają na tym urządzeniu.",
+    "modeDesktopHelp": "Użyj aplikacji desktopowej Voice Suite na tym komputerze, aby korzystać z modeli lokalnych i pracy offline."
   },
   "studioSetup": {
     "connect": "Połącz z Voice Suite",

@@ -4468,7 +4468,10 @@
     "browserDownload": "جارٍ تنزيل النموذج… {{percent}}%",
     "browserCached": "النماذج المحفوظة في هذا المتصفح: {{size}}",
     "browserClear": "إزالة النماذج المنزّلة",
-    "browserCancelled": "تم إلغاء التنزيل."
+    "browserCancelled": "تم إلغاء التنزيل.",
+    "modeCloudHelp": "استنسخ صوتك وأنشئ الكلام بحسابك الخاص في ElevenLabs أو OpenAI أو Groq. يُحفظ في الاستوديو الخاص بك.",
+    "modeBrowserHelp": "مجاني ومن دون حساب. يعمل الكلام والتفريغ النصي بالإنجليزية على هذا الجهاز.",
+    "modeDesktopHelp": "استخدم تطبيق Voice Suite لسطح المكتب على هذا الكمبيوتر للنماذج المحلية والعمل دون اتصال."
   },
   "studioSetup": {
     "connect": "الاتصال بـ Voice Suite",

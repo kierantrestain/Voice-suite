@@ -70,19 +70,25 @@ export function HostedConnectionGate({ children }: { children: ReactNode }) {
           ) : (
             <section className="space-y-4">
               <h1 className="text-xl font-semibold">{t('studioCloud.mode')}</h1>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <Button onClick={() => choose('cloud')}>
-                  <CloudIcon />
-                  {t('studioCloud.title')}
-                </Button>
-                <Button variant="outline" onClick={() => choose('browser')}>
-                  <MonitorIcon />
-                  {t('studioCloud.browser')}
-                </Button>
-                <Button variant="outline" onClick={() => choose('native')}>
-                  <ServerIcon />
-                  {t('studioSetup.app')}
-                </Button>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {(
+                  [
+                    ['cloud', CloudIcon, 'studioCloud.title', 'studioCloud.modeCloudHelp'],
+                    ['browser', MonitorIcon, 'studioCloud.browser', 'studioCloud.modeBrowserHelp'],
+                    ['native', ServerIcon, 'studioSetup.app', 'studioCloud.modeDesktopHelp'],
+                  ] as const
+                ).map(([value, Icon, title, help]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => choose(value)}
+                    className="flex flex-col items-start gap-2 rounded-xl border border-border bg-card p-4 text-start transition-colors hover:border-primary focus-visible:outline-2 focus-visible:outline-primary"
+                  >
+                    <Icon aria-hidden="true" className="size-5 text-primary" />
+                    <span className="font-medium">{t(title)}</span>
+                    <span className="text-xs text-muted-foreground">{t(help)}</span>
+                  </button>
+                ))}
               </div>
             </section>
           )}

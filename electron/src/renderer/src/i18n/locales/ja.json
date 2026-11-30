@@ -4408,7 +4408,10 @@
     "browserDownload": "モデルをダウンロード中… {{percent}}%",
     "browserCached": "このブラウザーに保存されたモデル：{{size}}",
     "browserClear": "ダウンロードしたモデルを削除",
-    "browserCancelled": "ダウンロードをキャンセルしました。"
+    "browserCancelled": "ダウンロードをキャンセルしました。",
+    "modeCloudHelp": "ご自身の ElevenLabs、OpenAI、Groq アカウントで声をクローンし、音声を生成します。プライベートスタジオに保存されます。",
+    "modeBrowserHelp": "無料・アカウント不要。英語の音声合成と文字起こしをこのデバイスで実行します。",
+    "modeDesktopHelp": "ローカルモデルとオフライン作業には、このコンピューターの Voice Suite デスクトップアプリを使用します。"
   },
   "studioSetup": {
     "connect": "Voice Suite に接続",

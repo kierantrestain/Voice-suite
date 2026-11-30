@@ -4408,7 +4408,10 @@
     "browserDownload": "正在下载模型… {{percent}}%",
     "browserCached": "此浏览器中保存的模型：{{size}}",
     "browserClear": "删除已下载的模型",
-    "browserCancelled": "下载已取消。"
+    "browserCancelled": "下载已取消。",
+    "modeCloudHelp": "使用你自己的 ElevenLabs、OpenAI 或 Groq 账户克隆声音并生成语音。保存在你的私人工作室中。",
+    "modeBrowserHelp": "免费，无需账户。英语语音合成和转写在此设备上运行。",
+    "modeDesktopHelp": "在这台电脑上使用 Voice Suite 桌面应用，运行本地模型并离线工作。"
   },
   "studioSetup": {
     "connect": "连接到 Voice Suite",

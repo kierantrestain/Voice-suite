@@ -4408,7 +4408,10 @@
     "browserDownload": "Laddar ned modellen… {{percent}} %",
     "browserCached": "Modeller sparade i den här webbläsaren: {{size}}",
     "browserClear": "Ta bort nedladdade modeller",
-    "browserCancelled": "Nedladdningen avbröts."
+    "browserCancelled": "Nedladdningen avbröts.",
+    "modeCloudHelp": "Klona din röst och skapa tal med ditt eget ElevenLabs-, OpenAI- eller Groq-konto. Sparas i din privata studio.",
+    "modeBrowserHelp": "Gratis, inget konto. Engelskt tal och transkribering körs på den här enheten.",
+    "modeDesktopHelp": "Använd Voice Suite-skrivbordsappen på den här datorn för lokala modeller och arbete offline."
   },
   "studioSetup": {
     "connect": "Anslut till Voice Suite",

@@ -4408,7 +4408,10 @@
     "browserDownload": "Model indiriliyor… %{{percent}}",
     "browserCached": "Bu tarayıcıda kayıtlı modeller: {{size}}",
     "browserClear": "İndirilen modelleri kaldır",
-    "browserCancelled": "İndirme iptal edildi."
+    "browserCancelled": "İndirme iptal edildi.",
+    "modeCloudHelp": "Kendi ElevenLabs, OpenAI veya Groq hesabınızla sesinizi klonlayın ve konuşma üretin. Özel stüdyonuzda saklanır.",
+    "modeBrowserHelp": "Ücretsiz, hesap gerekmez. İngilizce konuşma ve transkripsiyon bu cihazda çalışır.",
+    "modeDesktopHelp": "Yerel modeller ve çevrimdışı çalışma için bu bilgisayardaki Voice Suite masaüstü uygulamasını kullanın."
   },
   "studioSetup": {
     "connect": "Voice Suite’e bağlan",

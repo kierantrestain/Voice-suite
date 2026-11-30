@@ -4408,7 +4408,10 @@
     "browserDownload": "मॉडल डाउनलोड हो रहा है… {{percent}}%",
     "browserCached": "इस ब्राउज़र में सहेजे गए मॉडल: {{size}}",
     "browserClear": "डाउनलोड किए गए मॉडल हटाएँ",
-    "browserCancelled": "डाउनलोड रद्द किया गया।"
+    "browserCancelled": "डाउनलोड रद्द किया गया।",
+    "modeCloudHelp": "अपने ElevenLabs, OpenAI या Groq खाते से अपनी आवाज़ क्लोन करें और स्पीच बनाएँ। आपके निजी स्टूडियो में सहेजा जाता है।",
+    "modeBrowserHelp": "मुफ़्त, बिना खाते के। अंग्रेज़ी स्पीच और ट्रांसक्रिप्शन इसी डिवाइस पर चलते हैं।",
+    "modeDesktopHelp": "स्थानीय मॉडल और ऑफ़लाइन काम के लिए इस कंप्यूटर पर Voice Suite डेस्कटॉप ऐप इस्तेमाल करें।"
   },
   "studioSetup": {
     "connect": "Voice Suite से कनेक्ट करें",

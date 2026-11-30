@@ -4408,7 +4408,10 @@
     "browserDownload": "모델 다운로드 중… {{percent}}%",
     "browserCached": "이 브라우저에 저장된 모델: {{size}}",
     "browserClear": "다운로드한 모델 삭제",
-    "browserCancelled": "다운로드가 취소되었습니다."
+    "browserCancelled": "다운로드가 취소되었습니다.",
+    "modeCloudHelp": "본인의 ElevenLabs, OpenAI 또는 Groq 계정으로 목소리를 복제하고 음성을 생성합니다. 개인 스튜디오에 저장됩니다.",
+    "modeBrowserHelp": "무료, 계정 불필요. 영어 음성 합성과 전사가 이 기기에서 실행됩니다.",
+    "modeDesktopHelp": "로컬 모델과 오프라인 작업에는 이 컴퓨터의 Voice Suite 데스크톱 앱을 사용하세요."
   },
   "studioSetup": {
     "connect": "Voice Suite에 연결",

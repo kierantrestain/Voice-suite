@@ -4408,7 +4408,10 @@
     "browserDownload": "Mengunduh model… {{percent}}%",
     "browserCached": "Model tersimpan di browser ini: {{size}}",
     "browserClear": "Hapus model yang diunduh",
-    "browserCancelled": "Unduhan dibatalkan."
+    "browserCancelled": "Unduhan dibatalkan.",
+    "modeCloudHelp": "Kloning suara Anda dan buat ucapan dengan akun ElevenLabs, OpenAI, atau Groq Anda sendiri. Tersimpan di studio pribadi Anda.",
+    "modeBrowserHelp": "Gratis, tanpa akun. Ucapan dan transkripsi bahasa Inggris berjalan di perangkat ini.",
+    "modeDesktopHelp": "Gunakan aplikasi desktop Voice Suite di komputer ini untuk model lokal dan kerja offline."
   },
   "studioSetup": {
     "connect": "Hubungkan ke Voice Suite",

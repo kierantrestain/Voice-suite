@@ -4410,7 +4410,10 @@
     "browserDownload": "Téléchargement du modèle… {{percent}} %",
     "browserCached": "Modèles enregistrés dans ce navigateur : {{size}}",
     "browserClear": "Supprimer les modèles téléchargés",
-    "browserCancelled": "Téléchargement annulé."
+    "browserCancelled": "Téléchargement annulé.",
+    "modeCloudHelp": "Clonez votre voix et générez de la parole avec votre propre compte ElevenLabs, OpenAI ou Groq. Enregistré dans votre studio privé.",
+    "modeBrowserHelp": "Gratuit, sans compte. La synthèse vocale et la transcription en anglais s’exécutent sur cet appareil.",
+    "modeDesktopHelp": "Utilisez l’application de bureau Voice Suite sur cet ordinateur pour les modèles locaux et le travail hors ligne."
   },
   "studioSetup": {
     "connect": "Se connecter à Voice Suite",

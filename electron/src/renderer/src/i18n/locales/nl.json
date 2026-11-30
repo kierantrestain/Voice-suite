@@ -4408,7 +4408,10 @@
     "browserDownload": "Model downloaden… {{percent}}%",
     "browserCached": "Modellen opgeslagen in deze browser: {{size}}",
     "browserClear": "Gedownloade modellen verwijderen",
-    "browserCancelled": "Download geannuleerd."
+    "browserCancelled": "Download geannuleerd.",
+    "modeCloudHelp": "Kloon je stem en genereer spraak met je eigen ElevenLabs-, OpenAI- of Groq-account. Opgeslagen in je privéstudio.",
+    "modeBrowserHelp": "Gratis, zonder account. Engelse spraak en transcriptie draaien op dit apparaat.",
+    "modeDesktopHelp": "Gebruik de Voice Suite-desktopapp op deze computer voor lokale modellen en offline werk."
   },
   "studioSetup": {
     "connect": "Verbinden met Voice Suite",

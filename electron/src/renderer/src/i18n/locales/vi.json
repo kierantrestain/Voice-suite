@@ -4408,7 +4408,10 @@
     "browserDownload": "Đang tải mô hình… {{percent}}%",
     "browserCached": "Mô hình đã lưu trong trình duyệt này: {{size}}",
     "browserClear": "Xóa các mô hình đã tải",
-    "browserCancelled": "Đã hủy tải xuống."
+    "browserCancelled": "Đã hủy tải xuống.",
+    "modeCloudHelp": "Nhân bản giọng nói và tạo giọng đọc bằng tài khoản ElevenLabs, OpenAI hoặc Groq của riêng bạn. Lưu trong studio riêng tư của bạn.",
+    "modeBrowserHelp": "Miễn phí, không cần tài khoản. Giọng đọc và phiên âm tiếng Anh chạy trên thiết bị này.",
+    "modeDesktopHelp": "Dùng ứng dụng Voice Suite cho máy tính trên máy này để chạy mô hình cục bộ và làm việc ngoại tuyến."
   },
   "studioSetup": {
     "connect": "Kết nối với Voice Suite",

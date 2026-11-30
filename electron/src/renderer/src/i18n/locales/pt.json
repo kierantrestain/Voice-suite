@@ -4410,7 +4410,10 @@
     "browserDownload": "A transferir o modelo… {{percent}}%",
     "browserCached": "Modelos guardados neste navegador: {{size}}",
     "browserClear": "Remover modelos transferidos",
-    "browserCancelled": "Transferência cancelada."
+    "browserCancelled": "Transferência cancelada.",
+    "modeCloudHelp": "Clone a sua voz e gere fala com a sua própria conta ElevenLabs, OpenAI ou Groq. Guardado no seu estúdio privado.",
+    "modeBrowserHelp": "Gratuito, sem conta. A fala e a transcrição em inglês são executadas neste dispositivo.",
+    "modeDesktopHelp": "Use a aplicação de secretária Voice Suite neste computador para modelos locais e trabalho offline."
   },
   "studioSetup": {
     "connect": "Ligar ao Voice Suite",

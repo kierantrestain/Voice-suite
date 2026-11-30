@@ -4408,7 +4408,10 @@
     "browserDownload": "Downloading the model… {{percent}}%",
     "browserCached": "Models saved in this browser: {{size}}",
     "browserClear": "Remove downloaded models",
-    "browserCancelled": "Download cancelled."
+    "browserCancelled": "Download cancelled.",
+    "modeCloudHelp": "Clone your voice and generate speech with your own ElevenLabs, OpenAI or Groq account. Saved in your private studio.",
+    "modeBrowserHelp": "Free, no account. English speech and transcription run on this device.",
+    "modeDesktopHelp": "Use the Voice Suite desktop app on this computer for local models and offline work."
   },
   "studioSetup": {
     "connect": "Connect to Voice Suite",

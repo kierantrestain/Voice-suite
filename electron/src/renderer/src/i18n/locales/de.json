@@ -4408,7 +4408,10 @@
     "browserDownload": "Modell wird heruntergeladen… {{percent}} %",
     "browserCached": "In diesem Browser gespeicherte Modelle: {{size}}",
     "browserClear": "Heruntergeladene Modelle entfernen",
-    "browserCancelled": "Download abgebrochen."
+    "browserCancelled": "Download abgebrochen.",
+    "modeCloudHelp": "Klone deine Stimme und erzeuge Sprache mit deinem eigenen ElevenLabs-, OpenAI- oder Groq-Konto. Gespeichert in deinem privaten Studio.",
+    "modeBrowserHelp": "Kostenlos, ohne Konto. Englische Sprache und Transkription laufen auf diesem Gerät.",
+    "modeDesktopHelp": "Nutze die Voice Suite Desktop-App auf diesem Computer für lokale Modelle und Offline-Arbeit."
   },
   "studioSetup": {
     "connect": "Mit Voice Suite verbinden",
