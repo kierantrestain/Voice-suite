@@ -445,3 +445,27 @@ test('sign-up stays closed without an operator policy', async () => {
   });
   assert.deepEqual([response.status, (await response.json()).error], [403, 'cloud.signupClosed']);
 });
+
+test('an invited account can set a password and sign in with it later', async () => {
+  const env = {
+    VOICE_SUITE_CLOUD_ENABLED: '1',
+    VOICE_SUITE_CLOUD_SECRET: secret,
+    DATABASE_URL: 'postgresql://fixture.invalid/voice-suite',
+  };
+  const send = client(createCloudStudio({ env, store: memoryStore() }));
+  const invited = await send('signin', {
+    method: 'POST',
+    body: { code: createInvite(secret, 'ab') },
+  });
+  const cookie = invited.headers.get('set-cookie').split(';')[0];
+  const body = { password: 'invited user password' };
+  assert.equal((await send('password', { cookie, method: 'PUT', body })).status, 204);
+  assert.equal(
+    (await send('password', { cookie, method: 'PUT', body: { password: 'a second password!' } }))
+      .status,
+    401,
+    'changing an existing password needs the current one',
+  );
+  const login = await send('login', { method: 'POST', body: { username: 'AB', ...body } });
+  assert.equal(login.status, 204);
+});

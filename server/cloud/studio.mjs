@@ -49,6 +49,8 @@ function owned(list, id) {
 }
 
 const USERNAME = /^[a-z0-9][a-z0-9-]{2,31}$/;
+// Invited account IDs may be 2–48 characters; they can sign in with a password once set.
+const ACCOUNT = /^[a-z0-9][a-z0-9-]{1,47}$/;
 const LOCK_AFTER = 10;
 const LOCK_SECONDS = 15 * 60;
 
@@ -260,7 +262,7 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
       const name = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
       const given = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
       const { state } = await storage().workspace();
-      const user = USERNAME.test(name) && Object.hasOwn(state.accounts, name) ? state.accounts[name] : null;
+      const user = ACCOUNT.test(name) && Object.hasOwn(state.accounts, name) ? state.accounts[name] : null;
       if ((user?.login?.lockedUntil ?? 0) > Date.now() / 1000)
         throw new StudioError(429, 'cloud.locked');
       const ok = await checkPassword(given, user?.login);

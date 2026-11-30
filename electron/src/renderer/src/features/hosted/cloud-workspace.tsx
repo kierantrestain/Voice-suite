@@ -122,6 +122,26 @@ const actionErrors: Record<string, string> = {
   'cloud.network': 'tts_errors.backend_unreachable',
 };
 
+const PREFERENCE = 'voice-suite.cloud-provider.';
+
+/** The provider a person last chose for each task, kept in this browser only. */
+function remembered(task: string, fallback: Provider): Provider {
+  try {
+    const value = localStorage.getItem(PREFERENCE + task);
+    return PROVIDERS.includes(value as Provider) ? (value as Provider) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function remember(task: string, provider: Provider) {
+  try {
+    localStorage.setItem(PREFERENCE + task, provider);
+  } catch {
+    // The choice still applies for this visit.
+  }
+}
+
 function Block({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="space-y-3 rounded-xl border border-border bg-card p-5">
@@ -157,9 +177,15 @@ export function CloudWorkspace() {
   const [deleteTake, setDeleteTake] = useState<Take | null>(null);
   const [disconnect, setDisconnect] = useState<Provider | null>(null);
   const [script, setScript] = useState('');
-  const [speechProvider, setSpeechProvider] = useState<Provider>('elevenlabs');
+  const [speechProvider, setSpeechProvider] = useState<Provider>(() =>
+    remembered('speech', 'elevenlabs'),
+  );
   const [openaiVoice, setOpenaiVoice] = useState<(typeof OPENAI_VOICES)[number]>('alloy');
-  const [transcriptionProvider, setTranscriptionProvider] = useState<Provider>('groq');
+  const [transcriptionProvider, setTranscriptionProvider] = useState<Provider>(() =>
+    remembered('transcription', 'groq'),
+  );
+  useEffect(() => remember('speech', speechProvider), [speechProvider]);
+  useEffect(() => remember('transcription', transcriptionProvider), [transcriptionProvider]);
   const [selectedTakeId, setSelectedTakeId] = useState('');
   const [projectName, setProjectName] = useState('');
   const [projectId, setProjectId] = useState('');
