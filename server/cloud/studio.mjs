@@ -335,6 +335,15 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
       if (!PROVIDERS.includes(name)) throw new StudioError(400, 'cloud.invalidInput');
       const key = typeof body.key === 'string' ? body.key.trim() : '';
       if (!/^[\x21-\x7e]{16,256}$/.test(key)) throw new StudioError(400, 'cloud.keyRejected');
+      // Bounded so an account cannot use Voice Suite to test other people's keys.
+      await change((user) => {
+        const now = Math.floor(Date.now() / 1000);
+        const checks =
+          user.keyChecks?.since > now - LOCK_SECONDS ? user.keyChecks : { since: now, count: 0 };
+        if (checks.count >= 5) throw new StudioError(429, 'cloud.locked');
+        checks.count++;
+        user.keyChecks = checks;
+      });
       await provider.verify(name, key);
       const sealed = sealKey(config.secret, actor, name, key);
       await change((user) => {

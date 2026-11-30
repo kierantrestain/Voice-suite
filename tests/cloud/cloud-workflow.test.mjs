@@ -469,3 +469,41 @@ test('an invited account can set a password and sign in with it later', async ()
   const login = await send('login', { method: 'POST', body: { username: 'AB', ...body } });
   assert.equal(login.status, 204);
 });
+
+test('key submissions are rate limited per account', async () => {
+  const env = {
+    VOICE_SUITE_CLOUD_ENABLED: '1',
+    VOICE_SUITE_CLOUD_SECRET: secret,
+    DATABASE_URL: 'postgresql://fixture.invalid/voice-suite',
+    VOICE_SUITE_CLOUD_SIGNUP: 'open',
+  };
+  let checks = 0;
+  const send = client(
+    createCloudStudio({
+      env,
+      store: memoryStore(),
+      fetchImpl: async () => {
+        checks++;
+        return new Response(null, { status: 401 });
+      },
+    }),
+  );
+  const created = await send('signup', {
+    method: 'POST',
+    body: { username: 'key-tester', password: 'long enough password' },
+  });
+  const cookie = created.headers.get('set-cookie').split(';')[0];
+  const statuses = [];
+  for (let attempt = 0; attempt < 6; attempt++)
+    statuses.push(
+      (
+        await send('key', {
+          cookie,
+          method: 'PUT',
+          body: { provider: 'openai', key: `sk-guess-${attempt}-0000000000000` },
+        })
+      ).status,
+    );
+  assert.deepEqual(statuses, [400, 400, 400, 400, 400, 429]);
+  assert.equal(checks, 5);
+});
