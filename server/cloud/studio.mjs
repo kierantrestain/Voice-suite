@@ -1,15 +1,19 @@
 import { randomUUID } from 'node:crypto';
 import {
+  accountAssets,
   assetPath,
   account,
   currentMonth,
+  DEFAULT_OWN_CAP,
   privatePostgresStore,
   reserve,
+  reserveOwn,
   StudioError,
   update,
 } from './store.mjs';
-import { cloudConfig, pcmRecording, providers } from './providers.mjs';
+import { cloudConfig, pcmRecording, PROVIDERS, providers } from './providers.mjs';
 import { readInvite, sessionActor, sessionCookie } from './session.mjs';
+import { checkPassword, hashPassword, openKey, sameSecret, sealKey } from './secrets.mjs';
 
 const ID = /^[a-f0-9-]{36}$/;
 const OPENAI_VOICES = new Set(['alloy', 'coral', 'nova', 'onyx', 'sage', 'shimmer']);
@@ -44,19 +48,31 @@ function owned(list, id) {
   return item;
 }
 
-function describeProfile(profile) {
+const USERNAME = /^[a-z0-9][a-z0-9-]{2,31}$/;
+const LOCK_AFTER = 10;
+const LOCK_SECONDS = 15 * 60;
+
+/** `ready` only when the voice belongs to the provider account currently connected. */
+function describeProfile(profile, elevenlabs) {
+  const owner = profile.voiceKey ?? 'operator';
   return {
     id: profile.id,
     name: profile.name,
     consentedAt: profile.consentedAt,
     clone: profile.verificationRequired
       ? 'verification'
-      : profile.voice
+      : profile.voice && owner === elevenlabs
         ? 'ready'
         : profile.pending
           ? 'pending'
           : 'none',
   };
+}
+
+function password(value) {
+  if (typeof value !== 'string' || value.length < 10 || value.length > 200)
+    throw new StudioError(400, 'cloud.weakPassword');
+  return value;
 }
 
 function assertCapacity(list, max) {
@@ -113,8 +129,63 @@ function respondAudio(request, file, type, filename, download) {
 
 export function createCloudStudio({ env = process.env, store, fetchImpl = fetch } = {}) {
   const config = cloudConfig(env);
-  const provider = providers(config, fetchImpl);
+  const provider = providers(fetchImpl);
   const storage = () => (store ??= privatePostgresStore(env));
+
+  /** The key a request uses: the person's own key first, then the operator's for invitees. */
+  function credential(actor, user, name, required = true) {
+    const sealed = user.keys?.[name];
+    if (sealed) {
+      const key = openKey(config.secret, actor, name, sealed);
+      if (key) return { key, own: true, owner: sealed.fingerprint };
+    } else if (!user.selfService && config.keys[name]) {
+      const allowed =
+        name === 'elevenlabs'
+          ? config.capabilities.clone || config.capabilities.speech.includes(name)
+          : config.capabilities.speech.includes(name) ||
+            config.capabilities.transcription.includes(name);
+      if (allowed) return { key: config.keys[name], own: false, owner: 'operator' };
+    }
+    if (required) throw new StudioError(503, 'cloud.providerUnavailable');
+    return null;
+  }
+
+  function charge(state, actor, cred, action, rate, units = 1) {
+    const rates = cred.own ? config.ownRates : config.rates;
+    if (!rates[rate]) throw new StudioError(503, 'cloud.providerUnavailable');
+    const cost = Math.ceil(rates[rate] * units);
+    if (cred.own) reserveOwn(state, actor, action, cost);
+    else reserve(state, actor, action, cost, config.monthly);
+  }
+
+  function capabilities(actor, user) {
+    const can = (name, operatorOffers) =>
+      Boolean(user.keys?.[name]) || (!user.selfService && operatorOffers);
+    return {
+      clone: can('elevenlabs', config.capabilities.clone),
+      speech: ['elevenlabs', 'openai'].filter((name) =>
+        can(name, config.capabilities.speech.includes(name)),
+      ),
+      transcription: ['openai', 'groq'].filter((name) =>
+        can(name, config.capabilities.transcription.includes(name)),
+      ),
+    };
+  }
+
+  async function revokeVoices(actor, user, profiles) {
+    let failed = 0;
+    for (const profile of profiles) {
+      if (!profile.voice) continue;
+      const cred = credential(actor, user, 'elevenlabs', false);
+      if (!cred || cred.owner !== (profile.voiceKey ?? 'operator')) continue;
+      try {
+        await provider.revoke(cred.key, profile.voice);
+      } catch {
+        failed++;
+      }
+    }
+    return failed;
+  }
 
   async function handle(request) {
     const url = new URL(request.url);
@@ -124,10 +195,11 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
       return json({
         configured: config.ready,
         authenticated: config.ready && Boolean(sessionActor(request, config.secret)),
+        signup: config.ready ? config.signup : 'closed',
       });
     }
     if (!config.ready) throw new StudioError(503, 'cloud.unavailable');
-    if (!['GET', 'POST', 'DELETE'].includes(method))
+    if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method))
       throw new StudioError(405, 'cloud.invalidInput');
     // Cookie authentication is host-only. Mutations must also come from this site's origin.
     if (method !== 'GET' && request.headers.get('origin') !== url.origin)
@@ -146,13 +218,76 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
           if (state.redeemed[nonce] <= now) delete state.redeemed[nonce];
         if (Object.hasOwn(state.redeemed, invite.nonce)) throw new StudioError(401, 'cloud.invite');
         if (!Object.hasOwn(state.accounts, invite.sub)) {
-          assertCapacity(Object.keys(state.accounts), 50);
+          assertCapacity(Object.keys(state.accounts), 100);
           state.accounts[invite.sub] = { profiles: [], projects: [], takes: [], usage: {} };
         }
         state.redeemed[invite.nonce] = invite.exp;
       });
       return empty({ 'Set-Cookie': sessionCookie(config.secret, invite.sub) });
     }
+
+    if (method === 'POST' && action === 'signup') {
+      if (config.signup === 'closed') throw new StudioError(403, 'cloud.signupClosed');
+      const body = await input(request, 2048);
+      if (
+        config.signup === 'code' &&
+        !sameSecret(config.secret, String(body.code ?? '').trim(), config.signupCode)
+      )
+        throw new StudioError(403, 'cloud.accessCode');
+      const name = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+      if (!USERNAME.test(name)) throw new StudioError(400, 'cloud.username');
+      const login = await hashPassword(password(body.password));
+      await update(storage(), (state) => {
+        if (Object.hasOwn(state.accounts, name)) throw new StudioError(409, 'cloud.nameTaken');
+        assertCapacity(Object.keys(state.accounts), 100);
+        state.accounts[name] = {
+          profiles: [],
+          projects: [],
+          takes: [],
+          usage: {},
+          keys: {},
+          selfService: true,
+          cap: DEFAULT_OWN_CAP,
+          ownReserved: 0,
+          login,
+        };
+      });
+      return empty({ 'Set-Cookie': sessionCookie(config.secret, name) });
+    }
+
+    if (method === 'POST' && action === 'login') {
+      const body = await input(request, 2048);
+      const name = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
+      const given = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
+      const { state } = await storage().workspace();
+      const user = USERNAME.test(name) && Object.hasOwn(state.accounts, name) ? state.accounts[name] : null;
+      if ((user?.login?.lockedUntil ?? 0) > Date.now() / 1000)
+        throw new StudioError(429, 'cloud.locked');
+      const ok = await checkPassword(given, user?.login);
+      if (!ok) {
+        if (user?.login)
+          await update(storage(), (next) => {
+            const record = next.accounts[name]?.login;
+            if (!record) return;
+            record.failures = (record.failures ?? 0) + 1;
+            if (record.failures >= LOCK_AFTER) {
+              record.failures = 0;
+              record.lockedUntil = Math.floor(Date.now() / 1000) + LOCK_SECONDS;
+            }
+          });
+        throw new StudioError(401, 'cloud.login');
+      }
+      if (user.login.failures || user.login.lockedUntil)
+        await update(storage(), (next) => {
+          const record = next.accounts[name]?.login;
+          if (record) {
+            delete record.failures;
+            delete record.lockedUntil;
+          }
+        });
+      return empty({ 'Set-Cookie': sessionCookie(config.secret, name) });
+    }
+
     if (method === 'POST' && action === 'signout') {
       return empty({ 'Set-Cookie': sessionCookie(config.secret, null) });
     }
@@ -163,18 +298,124 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
     const read = async () => account((await db.workspace()).state, actor);
     const change = (mutate, audio) =>
       update(db, (state) => mutate(account(state, actor), state), audio);
+    const elevenOwner = (user) => credential(actor, user, 'elevenlabs', false)?.owner ?? null;
 
     if (method === 'GET' && action === 'workspace') {
       const { state } = await db.workspace();
       const user = account(state, actor);
       const month = currentMonth(state);
+      const owner = elevenOwner(user);
       return json({
-        profiles: user.profiles.map(describeProfile),
+        account: { name: actor, password: Boolean(user.login), selfService: Boolean(user.selfService) },
+        profiles: user.profiles.map((profile) => describeProfile(profile, owner)),
         projects: user.projects,
         takes: user.takes,
-        providers: config.capabilities,
-        budget: { month, limit: config.monthly, reserved: state.reserved, usage: user.usage },
+        providers: capabilities(actor, user),
+        keys: Object.fromEntries(
+          PROVIDERS.map((name) => {
+            const sealed = user.keys?.[name];
+            return [
+              name,
+              sealed
+                ? { hint: sealed.hint, checkedAt: sealed.checkedAt }
+                : { operator: Boolean(!user.selfService && credential(actor, user, name, false)) },
+            ];
+          }),
+        ),
+        own: { limit: user.cap ?? DEFAULT_OWN_CAP, reserved: user.ownReserved ?? 0 },
+        budget: { month, limit: config.monthly ?? 0, reserved: state.reserved, usage: user.usage },
       });
+    }
+
+    if (method === 'PUT' && action === 'key') {
+      const body = await input(request, 2048);
+      const name = body.provider;
+      if (!PROVIDERS.includes(name)) throw new StudioError(400, 'cloud.invalidInput');
+      const key = typeof body.key === 'string' ? body.key.trim() : '';
+      if (!/^[\x21-\x7e]{16,256}$/.test(key)) throw new StudioError(400, 'cloud.keyRejected');
+      await provider.verify(name, key);
+      const sealed = sealKey(config.secret, actor, name, key);
+      await change((user) => {
+        user.keys ??= {};
+        user.keys[name] = sealed;
+      });
+      return json({ provider: name, hint: sealed.hint, checkedAt: sealed.checkedAt });
+    }
+
+    if (method === 'POST' && action === 'key-test') {
+      const body = await input(request);
+      if (!PROVIDERS.includes(body.provider)) throw new StudioError(400, 'cloud.invalidInput');
+      const user = await read();
+      const cred = credential(actor, user, body.provider);
+      await provider.verify(body.provider, cred.key);
+      if (cred.own)
+        await change((user) => {
+          if (user.keys?.[body.provider]) user.keys[body.provider].checkedAt = new Date().toISOString();
+        });
+      return empty();
+    }
+
+    if (method === 'DELETE' && action === 'key') {
+      const name = url.searchParams.get('provider');
+      if (!PROVIDERS.includes(name)) throw new StudioError(400, 'cloud.invalidInput');
+      const user = await read();
+      const owner = user.keys?.[name]?.fingerprint;
+      // Remove the voices this key created in the person's ElevenLabs account first.
+      if (name === 'elevenlabs' && owner)
+        await revokeVoices(
+          actor,
+          user,
+          user.profiles.filter((profile) => profile.voiceKey === owner),
+        );
+      await change((user) => {
+        if (user.keys) delete user.keys[name];
+        if (name === 'elevenlabs' && owner)
+          for (const profile of user.profiles)
+            if (profile.voiceKey === owner) {
+              delete profile.voice;
+              delete profile.voiceKey;
+              delete profile.verificationRequired;
+            }
+      });
+      return empty();
+    }
+
+    if (method === 'PUT' && action === 'limit') {
+      const body = await input(request);
+      const dollars = Number(body.monthly);
+      if (!Number.isFinite(dollars) || dollars < 0.5 || dollars > 1000)
+        throw new StudioError(400, 'cloud.invalidInput');
+      await change((user) => {
+        user.cap = Math.round(dollars * 1_000_000);
+      });
+      return empty();
+    }
+
+    if (method === 'PUT' && action === 'password') {
+      const body = await input(request, 2048);
+      const next = await hashPassword(password(body.password));
+      const user = await read();
+      if (user.login && !(await checkPassword(String(body.current ?? '').slice(0, 200), user.login)))
+        throw new StudioError(401, 'cloud.login');
+      await change((user) => {
+        user.login = next;
+      });
+      return empty();
+    }
+
+    if (method === 'DELETE' && action === 'account') {
+      const body = await input(request, 2048);
+      const user = await read();
+      if (body.confirm !== actor) throw new StudioError(400, 'cloud.invalidInput');
+      if (user.login && !(await checkPassword(String(body.password ?? '').slice(0, 200), user.login)))
+        throw new StudioError(401, 'cloud.login');
+      await revokeVoices(actor, user, user.profiles);
+      await update(db, (state) => {
+        account(state, actor);
+        delete state.accounts[actor];
+      });
+      await db.deleteAudio(accountAssets(actor));
+      return empty({ 'Set-Cookie': sessionCookie(config.secret, null) });
     }
 
     if (method === 'POST' && action === 'profile') {
@@ -192,7 +433,7 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
         },
         { path, bytes },
       );
-      return json(describeProfile(profile), 201);
+      return json(describeProfile(profile, null), 201);
     }
 
     if (method === 'POST' && action === 'project') {
@@ -207,24 +448,24 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
     }
 
     if (method === 'POST' && action === 'clone') {
-      if (!config.capabilities.clone) throw new StudioError(503, 'cloud.providerUnavailable');
       const body = await input(request);
       if (body.confirm !== true) throw new StudioError(400, 'cloud.consent');
+      const cred = credential(actor, await read(), 'elevenlabs');
       const profile = await change((user, state) => {
         const item = owned(user.profiles, body.id);
         if (item.deleting || item.pending) throw new StudioError(409, 'cloud.busy');
-        if (!item.voice) {
-          reserve(state, actor, 'elevenlabs:clone', config.rates.clone, config.monthly);
+        if (!item.voice || (item.voiceKey ?? 'operator') !== cred.owner) {
+          charge(state, actor, cred, 'elevenlabs:clone', 'clone');
           item.pending = true;
         }
         return item;
       });
-      if (profile.voice) return json(describeProfile(profile));
+      if (!profile.pending) return json(describeProfile(profile, cred.owner));
       let voice;
       try {
         const recording = await db.getAudio(assetPath(actor, profile.id + '.wav'));
         if (!recording) throw new StudioError(404, 'cloud.missing');
-        voice = await provider.clone(profile.name, recording);
+        voice = await provider.clone(cred.key, profile.name, recording);
       } catch (error) {
         await change((user) => {
           delete owned(user.profiles, profile.id).pending;
@@ -236,15 +477,16 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
           await change((user) => {
             const item = owned(user.profiles, profile.id);
             item.voice = voice.id;
+            item.voiceKey = cred.owner;
             item.verificationRequired = voice.verificationRequired;
             delete item.pending;
-            return describeProfile(item);
+            return describeProfile(item, cred.owner);
           }),
         );
       } catch (error) {
         // The provider created a voice but the workspace could not attach it.
         // Revoke that orphan before allowing another paid attempt for this profile.
-        await provider.revoke(voice.id);
+        await provider.revoke(cred.key, voice.id);
         await change((user) => {
           delete owned(user.profiles, profile.id).pending;
         });
@@ -260,7 +502,12 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
         profile.deleting = true;
         return profile;
       });
-      if (item.voice) await provider.revoke(item.voice);
+      if (item.voice) {
+        const user = await read();
+        const cred = credential(actor, user, 'elevenlabs', false);
+        if (cred && cred.owner === (item.voiceKey ?? 'operator'))
+          await provider.revoke(cred.key, item.voice);
+      }
       await change(
         (user) => {
           user.profiles = user.profiles.filter((profile) => profile.id !== id);
@@ -271,11 +518,12 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
     }
 
     if (method === 'POST' && action === 'speech') {
-      const body = await input(request);
-      if (!config.capabilities.speech.includes(body.provider))
-        throw new StudioError(503, 'cloud.providerUnavailable');
+      const body = await input(request, 16_384);
+      if (!['elevenlabs', 'openai'].includes(body.provider))
+        throw new StudioError(400, 'cloud.invalidInput');
       if (body.confirm !== true) throw new StudioError(400, 'cloud.consent');
       const script = label(body.text, 1500);
+      const cred = credential(actor, await read(), body.provider);
       const take = {
         id: randomUUID(),
         provider: body.provider,
@@ -283,6 +531,7 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
         projectId: null,
         profileId: null,
         synthetic: true,
+        chars: script.length,
       };
       const voiceId = await change((user, state) => {
         assertCapacity(user.takes, 120);
@@ -290,18 +539,28 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
         let voice = OPENAI_VOICES.has(body.voice) ? body.voice : 'alloy';
         if (body.provider === 'elevenlabs') {
           const profile = owned(user.profiles, body.profileId);
-          if (!profile.voice || profile.deleting || profile.verificationRequired)
+          if (
+            !profile.voice ||
+            profile.deleting ||
+            profile.verificationRequired ||
+            (profile.voiceKey ?? 'operator') !== cred.owner
+          )
             throw new StudioError(409, 'cloud.voiceRequired');
           voice = profile.voice;
           take.profileId = profile.id;
+          take.voiceName = profile.name;
         }
-        const cost = Math.ceil(
-          (config.rates[body.provider + 'Speech'] * Buffer.byteLength(script)) / 1000,
+        charge(
+          state,
+          actor,
+          cred,
+          body.provider + ':speech',
+          body.provider + 'Speech',
+          Buffer.byteLength(script) / 1000,
         );
-        reserve(state, actor, body.provider + ':speech', cost, config.monthly);
         return voice;
       });
-      const audio = await provider.speech(take.provider, script, voiceId);
+      const audio = await provider.speech(cred.key, take.provider, script, voiceId);
       const path = assetPath(actor, take.id + '.mp3');
       await change(
         (user) => {
@@ -318,19 +577,21 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
     if (method === 'POST' && action === 'transcribe') {
       const form = await formData(request);
       const engine = form.get('provider');
-      if (!config.capabilities.transcription.includes(engine))
-        throw new StudioError(503, 'cloud.providerUnavailable');
+      if (!['openai', 'groq'].includes(engine)) throw new StudioError(400, 'cloud.invalidInput');
       if (form.get('confirm') !== 'true') throw new StudioError(400, 'cloud.consent');
+      const cred = credential(actor, await read(), engine);
       const { bytes, seconds } = await audioFromForm(form);
-      const cost = Math.ceil(
-        (config.rates[engine + 'Transcribe'] *
-          Math.max(engine === 'groq' ? 10 : 1, Math.ceil(seconds))) /
-          60,
-      );
       await change((_user, state) => {
-        reserve(state, actor, engine + ':transcribe', cost, config.monthly);
+        charge(
+          state,
+          actor,
+          cred,
+          engine + ':transcribe',
+          engine + 'Transcribe',
+          Math.max(engine === 'groq' ? 10 : 1, Math.ceil(seconds)) / 60,
+        );
       });
-      return json({ text: await provider.transcribe(engine, bytes) });
+      return json({ text: await provider.transcribe(cred.key, engine, bytes) });
     }
 
     if (method === 'GET' && action === 'audio') {

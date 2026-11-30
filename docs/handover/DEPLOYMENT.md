@@ -33,10 +33,11 @@ Configuration is committed in [`vercel.json`](../../vercel.json):
    Users can still change it in Settings. It is public (baked into the bundle), so never
    put a key in it.
 4. **Deploy.** Production deploys follow `main`; every PR gets a preview URL.
-5. **Protect the deployment:** Project → Settings → **Deployment Protection** →
-   *Vercel Authentication* → **All Deployments** (`all_except_custom_domains` keeps any
-   custom domain public). You stay able to open it while signed in to Vercel; others
-   need a share link (Deployment → *Share*) or team access.
+5. **Deployment protection:** Project → Settings → **Deployment Protection** →
+   *Vercel Authentication* → **Standard Protection**. Previews stay private to the team;
+   the production domain is public so authorised users can open it. Cloud accounts are
+   gated in the app by invitations or the `VOICE_SUITE_CLOUD_SIGNUP_CODE` access code,
+   and Free Browser Mode runs entirely on the visitor's device.
 
 ### CLI alternative
 

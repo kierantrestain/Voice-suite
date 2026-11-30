@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 
 const MAX_STORED_AUDIO = 128 * 1024 * 1024;
+// One account cannot take more than its share of the database's audio allowance.
+export const MAX_ACCOUNT_AUDIO = 24 * 1024 * 1024;
 
 export function cloudDatabaseUrl(env) {
   return env.DATABASE_URL?.trim() || env.POSTGRES_URL?.trim();
@@ -27,7 +29,7 @@ export function newWorkspace() {
 }
 
 export function account(state, actor) {
-  // Only an authenticated invitation can create an account, and Object.hasOwn
+  // Only an invitation or sign-up creates an account, and Object.hasOwn
   // keeps reserved object property names from becoming an identity.
   if (!Object.hasOwn(state.accounts, actor)) throw new StudioError(401, 'cloud.session');
   return state.accounts[actor];
@@ -38,7 +40,10 @@ export function currentMonth(state) {
   if (state.month !== month) {
     state.month = month;
     state.reserved = 0;
-    for (const user of Object.values(state.accounts)) user.usage = {};
+    for (const user of Object.values(state.accounts)) {
+      user.usage = {};
+      user.ownReserved = 0;
+    }
   }
   return month;
 }
@@ -57,6 +62,26 @@ export function reserve(state, actor, action, microDollars, limit) {
   const totals = (usage[action] ??= { calls: 0, reserved: 0 });
   totals.calls++;
   totals.reserved += microDollars;
+}
+
+/** Reserve an estimate against the person's own limit for their own provider key. */
+export function reserveOwn(state, actor, action, microDollars) {
+  currentMonth(state);
+  const user = account(state, actor);
+  const limit = user.cap ?? DEFAULT_OWN_CAP;
+  const used = user.ownReserved ?? 0;
+  if (!Number.isSafeInteger(microDollars) || microDollars <= 0 || used + microDollars > limit)
+    throw new StudioError(402, 'cloud.userBudget');
+  user.ownReserved = used + microDollars;
+  const totals = (user.usage[action] ??= { calls: 0, reserved: 0 });
+  totals.calls++;
+  totals.reserved += microDollars;
+}
+
+export const DEFAULT_OWN_CAP = 5_000_000;
+
+function accountPrefix(path) {
+  return path.slice(0, path.lastIndexOf('/') + 1);
 }
 
 export function privatePostgresStore(env) {
@@ -104,7 +129,11 @@ export function privatePostgresStore(env) {
             sql`SELECT pg_advisory_xact_lock(860601, 2)`,
             sql`WITH capacity AS (
               SELECT coalesce(sum(stored_bytes), 0) + ${audio.bytes.byteLength}::integer
-                <= ${MAX_STORED_AUDIO} AS fits FROM voice_suite_cloud_audio
+                <= ${MAX_STORED_AUDIO}
+                AND coalesce(sum(stored_bytes) FILTER (WHERE namespace = ${namespace}
+                  AND starts_with(path, ${accountPrefix(audio.path)})), 0)
+                  + ${audio.bytes.byteLength}::integer <= ${MAX_ACCOUNT_AUDIO} AS fits
+                FROM voice_suite_cloud_audio
             ), changed AS (
               UPDATE voice_suite_cloud_workspaces SET state = ${data}::jsonb, revision = revision + 1
                 WHERE namespace = ${namespace} AND revision = ${revision} AND (SELECT fits FROM capacity)
@@ -137,6 +166,12 @@ export function privatePostgresStore(env) {
             WHERE namespace = ${namespace} AND revision = ${revision} RETURNING revision`;
       return rows.length === 1;
     },
+    /** Remove every stored recording and take under one account's prefix. */
+    async deleteAudio(prefix) {
+      await ready();
+      await sql`DELETE FROM voice_suite_cloud_audio
+        WHERE namespace = ${namespace} AND starts_with(path, ${prefix})`;
+    },
     async getAudio(path) {
       await ready();
       const [row] = await sql`SELECT encode(content, 'base64') AS audio FROM voice_suite_cloud_audio
@@ -159,3 +194,5 @@ export async function update(store, mutate, audio) {
 export function assetPath(actor, id) {
   return `voice-suite/cloud-v1/${actor}/${id}`;
 }
+
+export const accountAssets = (actor) => assetPath(actor, '');

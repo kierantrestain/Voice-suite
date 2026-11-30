@@ -1,8 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { Textarea } from '@/components/ui/textarea';
+import { fmtBytes } from '@shared/components/settings/models/format';
 import { RecordingInput } from './recording-input';
+import type { DownloadProgress } from './browser-inference';
 
 export function BrowserWorkspace() {
   const { t } = useTranslation();
@@ -12,24 +15,49 @@ export function BrowserWorkspace() {
   const [audio, setAudio] = useState('');
   const [transcript, setTranscript] = useState('');
   const [working, setWorking] = useState<'speech' | 'asr' | null>(null);
+  const [download, setDownload] = useState<DownloadProgress | null>(null);
+  const [cached, setCached] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const abort = useRef<AbortController | null>(null);
   useEffect(
     () => () => {
       if (audio) URL.revokeObjectURL(audio);
     },
     [audio],
   );
+  const refreshCache = useCallback(async () => {
+    try {
+      const inference = await import('./browser-inference');
+      setCached(await inference.browserModelBytes());
+    } catch {
+      setCached(null);
+    }
+  }, []);
+  useEffect(() => {
+    void refreshCache();
+    return () => abort.current?.abort();
+  }, [refreshCache]);
 
   const run = async (kind: 'speech' | 'asr') => {
     if (working) return;
+    const controller = new AbortController();
+    abort.current = controller;
     setWorking(kind);
+    setDownload(null);
     setError('');
+    const options = { signal: controller.signal, onProgress: setDownload };
     try {
       const inference = await import('./browser-inference');
-      if (kind === 'speech') {
-        setAudio(URL.createObjectURL(await inference.generateInBrowser(script.trim(), voice)));
-      } else if (recording) {
-        setTranscript(await inference.transcribeInBrowser(recording));
+      try {
+        if (kind === 'speech') {
+          const wav = await inference.generateInBrowser(script.trim(), voice, options);
+          setAudio(URL.createObjectURL(wav));
+        } else if (recording) {
+          setTranscript(await inference.transcribeInBrowser(recording, options));
+        }
+      } catch (error) {
+        if (inference.isCancelled(error)) setError('studioCloud.browserCancelled');
+        else throw error;
       }
     } catch (error) {
       setError(
@@ -38,9 +66,30 @@ export function BrowserWorkspace() {
           : 'studioCloud.browserFailed',
       );
     } finally {
+      abort.current = null;
       setWorking(null);
+      setDownload(null);
+      void refreshCache();
     }
   };
+
+  const percent = download?.total ? Math.floor((download.loaded / download.total) * 100) : null;
+  const status = working && (
+    <div className="space-y-2" role="status">
+      {percent !== null && percent < 100 && (
+        <>
+          <Progress value={percent} aria-label={t('studioCloud.browserDownload', { percent })} />
+          <p className="text-xs text-muted-foreground">
+            {t('studioCloud.browserDownload', { percent })} · {fmtBytes(download?.loaded ?? 0)} /{' '}
+            {fmtBytes(download?.total ?? 0)}
+          </p>
+        </>
+      )}
+      <Button size="sm" variant="ghost" onClick={() => abort.current?.abort()}>
+        {t('common.cancel')}
+      </Button>
+    </div>
+  );
 
   return (
     <div className="space-y-4">
@@ -84,6 +133,7 @@ export function BrowserWorkspace() {
         <Button disabled={Boolean(working) || !script.trim()} onClick={() => void run('speech')}>
           {t(working === 'speech' ? 'preferences.loading' : 'studioCloud.generate')}
         </Button>
+        {working === 'speech' && status}
         {audio && (
           <>
             <p className="text-xs text-muted-foreground">{t('studioCloud.synthetic')}</p>
@@ -110,7 +160,25 @@ export function BrowserWorkspace() {
         <Button disabled={Boolean(working) || !recording} onClick={() => void run('asr')}>
           {t(working === 'asr' ? 'preferences.loading' : 'nav.transcribe')}
         </Button>
+        {working === 'asr' && status}
         {transcript && <Textarea aria-label={t('nav.transcribe')} readOnly value={transcript} />}
+      </section>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-5">
+        <p className="text-sm text-muted-foreground">
+          {t('studioCloud.browserCached', { size: fmtBytes(cached ?? 0) })}
+        </p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={Boolean(working) || !cached}
+          onClick={() =>
+            void import('./browser-inference')
+              .then((inference) => inference.clearBrowserModels())
+              .finally(() => void refreshCache())
+          }
+        >
+          {t('studioCloud.browserClear')}
+        </Button>
       </section>
     </div>
   );

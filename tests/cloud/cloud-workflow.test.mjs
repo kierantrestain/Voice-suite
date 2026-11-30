@@ -27,6 +27,11 @@ function memoryStore() {
     async getAudio(path) {
       return media.get(path) ?? null;
     },
+    async deleteAudio(prefix) {
+      for (const path of [...media.keys()]) if (path.startsWith(prefix)) media.delete(path);
+    },
+    media,
+    raw: () => state,
   };
 }
 
@@ -213,7 +218,230 @@ test('Cloud keeps recordings private and atomically caps consented provider work
 test('provider keys never enable Cloud without explicit deployment configuration', async () => {
   const studio = createCloudStudio({ env: { ELEVENLABS_API_KEY: 'unused' }, store: memoryStore() });
   const response = await studio(new Request(origin + '/api/cloud'));
-  assert.deepEqual(await response.json(), { configured: false, authenticated: false });
+  assert.deepEqual(await response.json(), {
+    configured: false,
+    authenticated: false,
+    signup: 'closed',
+  });
   const src = await readFile(new URL('../../vercel.json', import.meta.url), 'utf8');
   assert.ok(JSON.parse(src).functions['api/cloud.mjs']);
+});
+
+function client(studio) {
+  return (action, { cookie, method = 'GET', body, params = '', from = origin } = {}) =>
+    studio(
+      new Request(`${origin}/api/cloud?action=${action}${params}`, {
+        method,
+        headers: {
+          ...(cookie ? { Cookie: cookie } : {}),
+          ...(method !== 'GET' ? { Origin: from } : {}),
+          ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body instanceof FormData ? body : body ? JSON.stringify(body) : undefined,
+      }),
+    );
+}
+
+test('self-service accounts clone with their own encrypted ElevenLabs key under their own limit', async () => {
+  const calls = [];
+  const env = {
+    VOICE_SUITE_CLOUD_ENABLED: '1',
+    VOICE_SUITE_CLOUD_SECRET: secret,
+    DATABASE_URL: 'postgresql://fixture.invalid/voice-suite',
+    VOICE_SUITE_CLOUD_SIGNUP_CODE: 'studio-access-42',
+    // Operator keys exist but self-service accounts must never spend them.
+    ELEVENLABS_API_KEY: 'operator-elevenlabs-key',
+    VOICE_SUITE_CLOUD_BUDGET: JSON.stringify({ monthly: 10, clone: 0.01, elevenlabsSpeechPer1000: 0.3 }),
+  };
+  const ownKey = 'sk_own_elevenlabs_key_1234567890abcd';
+  const store = memoryStore();
+  const studio = createCloudStudio({
+    env,
+    store,
+    fetchImpl: async (url, init) => {
+      const key = init.headers['xi-api-key'] ?? init.headers.Authorization;
+      calls.push({ url, key, method: init.method ?? 'GET' });
+      assert.notEqual(key, 'operator-elevenlabs-key');
+      if (url.endsWith('/models'))
+        return key === ownKey ? Response.json([]) : new Response(null, { status: 401 });
+      if (url.endsWith('/voices/add')) return Response.json({ voice_id: 'own-voice-1' });
+      if (url.includes('/text-to-speech/own-voice-1'))
+        return new Response(Buffer.concat([Buffer.from([0xff, 0xfb]), Buffer.alloc(300)]));
+      if (url.endsWith('/voices/own-voice-1') && init.method === 'DELETE')
+        return new Response(null, { status: 200 });
+      throw new Error('Unexpected provider call ' + url);
+    },
+  });
+  const send = client(studio);
+  assert.equal((await (await send('status')).json()).signup, 'code');
+  const account = { username: 'Narrator-One', password: 'correct horse battery', code: 'wrong-code' };
+  assert.equal((await send('signup', { method: 'POST', body: account })).status, 403);
+  account.code = 'studio-access-42';
+  assert.equal(
+    (await send('signup', { method: 'POST', body: { ...account, password: 'short' } })).status,
+    400,
+  );
+  const created = await send('signup', { method: 'POST', body: account });
+  assert.equal(created.status, 204);
+  assert.equal((await send('signup', { method: 'POST', body: account })).status, 409);
+  assert.equal(
+    (
+      await send('login', {
+        method: 'POST',
+        body: { username: 'narrator-one', password: 'not the password' },
+      })
+    ).status,
+    401,
+  );
+  const login = await send('login', {
+    method: 'POST',
+    body: { username: 'narrator-one', password: account.password },
+  });
+  assert.equal(login.status, 204);
+  const cookie = login.headers.get('set-cookie').split(';')[0];
+
+  let workspace = await (await send('workspace', { cookie })).json();
+  assert.deepEqual(workspace.providers, { clone: false, speech: [], transcription: [] });
+  assert.deepEqual(workspace.keys.elevenlabs, { operator: false });
+
+  const rejected = await send('key', {
+    cookie,
+    method: 'PUT',
+    body: { provider: 'elevenlabs', key: 'sk_wrong_key_000000000000' },
+  });
+  assert.deepEqual([rejected.status, (await rejected.json()).error], [400, 'cloud.keyRejected']);
+  const connected = await send('key', {
+    cookie,
+    method: 'PUT',
+    body: { provider: 'elevenlabs', key: ownKey },
+  });
+  assert.equal((await connected.json()).hint, 'abcd');
+  const stored = JSON.stringify(store.raw());
+  assert.doesNotMatch(stored, new RegExp(ownKey));
+  assert.doesNotMatch(stored, /correct horse/);
+
+  workspace = await (await send('workspace', { cookie })).json();
+  assert.equal(workspace.providers.clone, true);
+  assert.deepEqual(workspace.providers.speech, ['elevenlabs']);
+  assert.doesNotMatch(JSON.stringify(workspace), new RegExp(ownKey));
+
+  const form = new FormData();
+  form.set('name', 'My narration voice');
+  form.set('consent', 'own-voice');
+  form.set('audio', voice(), 'reference.wav');
+  const profile = await (await send('profile', { cookie, method: 'POST', body: form })).json();
+  const project = await (
+    await send('project', { cookie, method: 'POST', body: { name: 'Audiobook' } })
+  ).json();
+  const cloned = await send('clone', {
+    cookie,
+    method: 'POST',
+    body: { id: profile.id, confirm: true },
+  });
+  assert.equal((await cloned.json()).clone, 'ready');
+
+  // A tiny limit stops paid work before any provider request is sent.
+  assert.equal(
+    (await send('limit', { cookie, method: 'PUT', body: { monthly: 0.1 } })).status,
+    400,
+  );
+  assert.equal((await send('limit', { cookie, method: 'PUT', body: { monthly: 0.5 } })).status, 204);
+  const speech = {
+    provider: 'elevenlabs',
+    text: 'Chapter one. '.repeat(100),
+    profileId: profile.id,
+    projectId: project.id,
+    confirm: true,
+  };
+  const take = await (await send('speech', { cookie, method: 'POST', body: speech })).json();
+  assert.equal(take.projectId, project.id);
+  const before = calls.length;
+  const capped = await send('speech', {
+    cookie,
+    method: 'POST',
+    body: { ...speech, text: 'x'.repeat(1500) },
+  });
+  assert.deepEqual([capped.status, (await capped.json()).error], [402, 'cloud.userBudget']);
+  assert.equal(calls.length, before);
+
+  // Another account sees none of this, and cannot read the take.
+  const other = await send('signup', {
+    method: 'POST',
+    body: { username: 'second', password: 'another long password', code: 'studio-access-42' },
+  });
+  const otherCookie = other.headers.get('set-cookie').split(';')[0];
+  assert.equal((await send('audio', { cookie: otherCookie, params: `&id=${take.id}` })).status, 404);
+  assert.deepEqual((await (await send('workspace', { cookie: otherCookie })).json()).takes, []);
+
+  // Reopening later: a fresh handler over the same store still has the voice, project and take.
+  const later = client(createCloudStudio({ env, store, fetchImpl: () => Promise.reject(new Error()) }));
+  const reopened = await (await later('workspace', { cookie })).json();
+  assert.equal(reopened.profiles[0].clone, 'ready');
+  assert.equal(reopened.projects[0].name, 'Audiobook');
+  assert.equal(reopened.takes[0].id, take.id);
+  const download = await later('audio', { cookie, params: `&id=${take.id}&download=1` });
+  assert.match(download.headers.get('content-disposition'), /^attachment/);
+
+  // Disconnecting the key revokes the voice it created and stops cloning.
+  assert.equal(
+    (await send('key', { cookie, method: 'DELETE', params: '&provider=elevenlabs' })).status,
+    204,
+  );
+  assert.ok(calls.some((call) => call.method === 'DELETE' && call.url.endsWith('/own-voice-1')));
+  workspace = await (await send('workspace', { cookie })).json();
+  assert.equal(workspace.providers.clone, false);
+  assert.equal(workspace.profiles[0].clone, 'none');
+
+  // Account deletion requires the password and removes every stored file.
+  assert.equal(
+    (
+      await send('account', {
+        cookie,
+        method: 'DELETE',
+        body: { confirm: 'narrator-one', password: 'wrong password!' },
+      })
+    ).status,
+    401,
+  );
+  const deleted = await send('account', {
+    cookie,
+    method: 'DELETE',
+    body: { confirm: 'narrator-one', password: account.password },
+  });
+  assert.equal(deleted.status, 204);
+  assert.equal((await send('workspace', { cookie })).status, 401);
+  assert.ok([...store.media.keys()].every((path) => !path.includes('/narrator-one/')));
+});
+
+test('repeated wrong passwords lock the account temporarily', async () => {
+  const env = {
+    VOICE_SUITE_CLOUD_ENABLED: '1',
+    VOICE_SUITE_CLOUD_SECRET: secret,
+    DATABASE_URL: 'postgresql://fixture.invalid/voice-suite',
+    VOICE_SUITE_CLOUD_SIGNUP: 'open',
+  };
+  const send = client(createCloudStudio({ env, store: memoryStore() }));
+  const body = { username: 'locked-out', password: 'the right password' };
+  assert.equal((await send('signup', { method: 'POST', body })).status, 204);
+  for (let attempt = 0; attempt < 10; attempt++)
+    assert.equal(
+      (await send('login', { method: 'POST', body: { ...body, password: 'wrong guess ' + attempt } }))
+        .status,
+      401,
+    );
+  assert.equal((await send('login', { method: 'POST', body })).status, 429);
+});
+
+test('sign-up stays closed without an operator policy', async () => {
+  const env = {
+    VOICE_SUITE_CLOUD_ENABLED: '1',
+    VOICE_SUITE_CLOUD_SECRET: secret,
+    DATABASE_URL: 'postgresql://fixture.invalid/voice-suite',
+  };
+  const send = client(createCloudStudio({ env, store: memoryStore() }));
+  const response = await send('signup', {
+    method: 'POST',
+    body: { username: 'someone', password: 'a long password here' },
+  });
+  assert.deepEqual([response.status, (await response.json()).error], [403, 'cloud.signupClosed']);
 });

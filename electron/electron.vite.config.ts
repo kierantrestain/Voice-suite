@@ -91,6 +91,8 @@ export default defineConfig({
       alias: {
         '@': resolve(__dirname, 'src/renderer/src'),
         '@shared': resolve(__dirname, 'src/shared'),
+        // Free Browser Mode serves the ONNX runtime itself instead of loading it from a CDN.
+        '@ort-dist': resolve(__dirname, '../node_modules/@huggingface/transformers/dist'),
         // Scalar's optional AI client reaches a CommonJS browser entry that
         // native ESM cannot import by name. Mirror its browser API as real ESM.
         '@vercel/oidc': resolve(__dirname, 'src/renderer/src/lib/vercel-oidc-browser.ts'),

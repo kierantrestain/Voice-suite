@@ -7,6 +7,19 @@ const API = {
 };
 const MAX_AUDIO_BYTES = 4_000_000;
 
+// Conservative per-request estimates for a person's own provider keys. They only
+// drive that person's spending limit; the provider's own bill is authoritative.
+// VOICE_SUITE_CLOUD_BUDGET rates replace them when the operator sets stricter ones.
+const OWN_KEY_RATES = {
+  clone: 0.01,
+  elevenlabsSpeechPer1000: 0.3,
+  openaiSpeechPer1000: 0.03,
+  openaiTranscribePerMinute: 0.006,
+  groqTranscribePerMinute: 0.002,
+};
+
+export const PROVIDERS = ['elevenlabs', 'openai', 'groq'];
+
 export function cloudConfig(env) {
   let budget;
   try {
@@ -18,36 +31,49 @@ export function cloudConfig(env) {
     typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 10_000
       ? Math.ceil(value * 1_000_000)
       : null;
+  const pick = (name) => cents(budget?.[name]);
   const rates = {
-    clone: cents(budget?.clone),
-    elevenlabsSpeech: cents(budget?.elevenlabsSpeechPer1000),
-    openaiSpeech: cents(budget?.openaiSpeechPer1000),
-    openaiTranscribe: cents(budget?.openaiTranscribePerMinute),
-    groqTranscribe: cents(budget?.groqTranscribePerMinute),
+    clone: pick('clone'),
+    elevenlabsSpeech: pick('elevenlabsSpeechPer1000'),
+    openaiSpeech: pick('openaiSpeechPer1000'),
+    openaiTranscribe: pick('openaiTranscribePerMinute'),
+    groqTranscribe: pick('groqTranscribePerMinute'),
+  };
+  const own = (name, key) => rates[key] ?? cents(OWN_KEY_RATES[name]);
+  const ownRates = {
+    clone: own('clone', 'clone'),
+    elevenlabsSpeech: own('elevenlabsSpeechPer1000', 'elevenlabsSpeech'),
+    openaiSpeech: own('openaiSpeechPer1000', 'openaiSpeech'),
+    openaiTranscribe: own('openaiTranscribePerMinute', 'openaiTranscribe'),
+    groqTranscribe: own('groqTranscribePerMinute', 'groqTranscribe'),
   };
   const keys = {
     elevenlabs: env.ELEVENLABS_API_KEY?.trim(),
     openai: env.OPENAI_API_KEY?.trim(),
     groq: env.GROQ_API_KEY?.trim(),
   };
+  const monthly = cents(budget?.monthly);
+  const operator = (provider, rate) => Boolean(monthly && keys[provider] && rates[rate]);
+  const code = env.VOICE_SUITE_CLOUD_SIGNUP_CODE?.trim() ?? '';
   return {
     ready:
       env.VOICE_SUITE_CLOUD_ENABLED === '1' &&
       Boolean(env.VOICE_SUITE_CLOUD_SECRET?.length >= 32) &&
-      Boolean(cloudDatabaseUrl(env)) &&
-      Boolean(cents(budget?.monthly)),
+      Boolean(cloudDatabaseUrl(env)),
     secret: env.VOICE_SUITE_CLOUD_SECRET,
-    monthly: cents(budget?.monthly),
+    // Self-service accounts: "open", gated by an operator access code, or invitations only.
+    signup:
+      env.VOICE_SUITE_CLOUD_SIGNUP === 'open' ? 'open' : code.length >= 8 ? 'code' : 'closed',
+    signupCode: code,
+    monthly,
     rates,
+    ownRates,
     keys,
+    // Operator-paid capabilities, shared by invited accounts under the deployment budget.
     capabilities: {
-      clone: Boolean(keys.elevenlabs && rates.clone),
-      speech: ['elevenlabs', 'openai'].filter(
-        (provider) => keys[provider] && rates[provider + 'Speech'],
-      ),
-      transcription: ['openai', 'groq'].filter(
-        (provider) => keys[provider] && rates[provider + 'Transcribe'],
-      ),
+      clone: operator('elevenlabs', 'clone'),
+      speech: ['elevenlabs', 'openai'].filter((p) => operator(p, p + 'Speech')),
+      transcription: ['openai', 'groq'].filter((p) => operator(p, p + 'Transcribe')),
     },
   };
 }
@@ -79,18 +105,17 @@ export function pcmRecording(bytes) {
   return { bytes: b, seconds };
 }
 
-function tokenHeader(config, provider) {
-  const key = config.keys[provider];
+function tokenHeader(provider, key) {
   if (!key) throw new StudioError(503, 'cloud.providerUnavailable');
   return provider === 'elevenlabs' ? { 'xi-api-key': key } : { Authorization: `Bearer ${key}` };
 }
 
-export function providers(config, fetchImpl = fetch) {
-  async function call(provider, path, init = {}, allowMissing = false) {
+export function providers(fetchImpl = fetch) {
+  async function call(key, provider, path, init = {}, allowMissing = false) {
     try {
       const response = await fetchImpl(API[provider] + path, {
         ...init,
-        headers: { ...tokenHeader(config, provider), ...init.headers },
+        headers: { ...tokenHeader(provider, key), ...init.headers },
         redirect: 'error',
         signal: AbortSignal.timeout(45_000),
       });
@@ -108,26 +133,45 @@ export function providers(config, fetchImpl = fetch) {
     }
   }
   return {
-    async clone(name, recording) {
+    /** Check a key with a read-only, unbilled request before it is stored. */
+    async verify(provider, key) {
+      try {
+        const response = await fetchImpl(API[provider] + '/models', {
+          headers: tokenHeader(provider, key),
+          redirect: 'error',
+          signal: AbortSignal.timeout(15_000),
+        });
+        if (response.ok) return;
+        throw new StudioError(
+          response.status === 401 || response.status === 403 ? 400 : 502,
+          response.status === 401 || response.status === 403 ? 'cloud.keyRejected' : 'cloud.providerFailed',
+        );
+      } catch (error) {
+        if (error instanceof StudioError) throw error;
+        throw new StudioError(502, 'cloud.providerFailed');
+      }
+    },
+    async clone(key, name, recording) {
       const body = new FormData();
       body.set('name', name);
       body.append('files', new Blob([recording], { type: 'audio/wav' }), 'reference.wav');
       const result = await (
-        await call('elevenlabs', '/voices/add', { method: 'POST', body })
+        await call(key, 'elevenlabs', '/voices/add', { method: 'POST', body })
       ).json();
       if (!/^[a-zA-Z0-9_-]{5,100}$/.test(result.voice_id ?? ''))
         throw new StudioError(502, 'cloud.providerFailed');
       return { id: result.voice_id, verificationRequired: result.requires_verification === true };
     },
-    async revoke(voiceId) {
+    async revoke(key, voiceId) {
       await call(
+        key,
         'elevenlabs',
         '/voices/' + encodeURIComponent(voiceId),
         { method: 'DELETE' },
         true,
       );
     },
-    async speech(provider, text, voiceId) {
+    async speech(key, provider, text, voiceId) {
       const eleven = provider === 'elevenlabs';
       const path = eleven
         ? `/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`
@@ -140,7 +184,7 @@ export function providers(config, fetchImpl = fetch) {
             voice: voiceId || 'alloy',
             response_format: 'mp3',
           };
-      const response = await call(provider, path, {
+      const response = await call(key, provider, path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -155,13 +199,13 @@ export function providers(config, fetchImpl = fetch) {
         throw new StudioError(502, 'cloud.providerFailed');
       return markSpeech(bytes);
     },
-    async transcribe(provider, recording) {
+    async transcribe(key, provider, recording) {
       const form = new FormData();
       form.set('model', provider === 'groq' ? 'whisper-large-v3-turbo' : 'gpt-4o-mini-transcribe');
       form.set('response_format', 'json');
       form.set('file', new Blob([recording], { type: 'audio/wav' }), 'recording.wav');
       const result = await (
-        await call(provider, '/audio/transcriptions', { method: 'POST', body: form })
+        await call(key, provider, '/audio/transcriptions', { method: 'POST', body: form })
       ).json();
       if (typeof result.text !== 'string') throw new StudioError(502, 'cloud.providerFailed');
       return result.text.trim();
