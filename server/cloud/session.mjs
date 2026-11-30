@@ -10,7 +10,7 @@ function sign(secret, value) {
   return createHmac('sha256', secret).update(value).digest('base64url');
 }
 
-function issue(secret, kind, subject, expiresIn) {
+function issue(secret, kind, subject, expiresIn, sid) {
   if (!ACTOR.test(subject))
     throw new Error('Account ID must be 2–48 lowercase letters, numbers or hyphens.');
   const data = Buffer.from(
@@ -19,6 +19,7 @@ function issue(secret, kind, subject, expiresIn) {
       sub: subject,
       exp: epoch() + expiresIn,
       nonce: randomBytes(16).toString('base64url'),
+      ...(sid ? { sid } : {}),
     }),
   ).toString('base64url');
   return `${data}.${sign(secret, data)}`;
@@ -51,17 +52,25 @@ export const INVITE_SECONDS = 10 * 60;
 export const createInvite = (secret, subject) => issue(secret, 'invite', subject, INVITE_SECONDS);
 export const readInvite = (secret, token) => read(secret, token, 'invite', INVITE_SECONDS);
 
-export function sessionActor(request, secret) {
+/** A new random session generation for an account; changing it ends every session. */
+export const newSessionId = () => randomBytes(16).toString('base64url');
+
+/** The signed session claims ({ sub, sid }) from the request cookie, or null. */
+export function sessionClaims(request, secret) {
   const token = request.headers
     .get('cookie')
     ?.split(';')
     .map((part) => part.trim())
     .find((part) => part.startsWith(COOKIE + '='))
     ?.slice(COOKIE.length + 1);
-  return read(secret, token, 'session', SESSION_SECONDS)?.sub ?? null;
+  return read(secret, token, 'session', SESSION_SECONDS);
 }
 
-export function sessionCookie(secret, actor) {
-  const token = actor ? issue(secret, 'session', actor, SESSION_SECONDS) : '';
+export function sessionActor(request, secret) {
+  return sessionClaims(request, secret)?.sub ?? null;
+}
+
+export function sessionCookie(secret, actor, sid) {
+  const token = actor ? issue(secret, 'session', actor, SESSION_SECONDS, sid) : '';
   return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${actor ? SESSION_SECONDS : 0}`;
 }

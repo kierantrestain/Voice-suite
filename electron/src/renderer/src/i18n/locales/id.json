@@ -4400,7 +4400,7 @@
     "ownSpend": "Kunci Anda: {{used}} dari {{limit}} perkiraan bulan ini.",
     "userBudget": "Batas bulanan Anda telah tercapai. Naikkan di Penyedia.",
     "connectToClone": "Hubungkan ElevenLabs di Penyedia untuk mengkloning suara ini.",
-    "cloneHint": "Rekam atau unggah 30–75 detik ucapan jelas dari satu pembicara.",
+    "cloneHint": "Rekam atau unggah 30–74 detik ucapan jelas dari satu pembicara.",
     "account": "Akun",
     "setPassword": "Atur kata sandi",
     "deleteAccount": "Hapus akun",

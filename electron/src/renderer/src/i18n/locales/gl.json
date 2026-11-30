@@ -4400,7 +4400,7 @@
     "ownSpend": "As túas chaves: {{used}} de {{limit}} estimados este mes.",
     "userBudget": "Alcanzaches o teu límite mensual. Auméntao en Provedores.",
     "connectToClone": "Conecta ElevenLabs en Provedores para clonar esta voz.",
-    "cloneHint": "Grava ou sube de 30 a 75 segundos de fala clara dunha soa persoa.",
+    "cloneHint": "Grava ou sube de 30 a 74 segundos de fala clara dunha soa persoa.",
     "account": "Conta",
     "setPassword": "Establecer contrasinal",
     "deleteAccount": "Eliminar conta",

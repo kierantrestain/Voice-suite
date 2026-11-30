@@ -12,7 +12,7 @@ Use the Neon integration connected to the existing `voice-suite` Vercel project.
 | `VOICE_SUITE_CLOUD_SECRET` | An independently generated secret with at least 256 bits of entropy. It signs sessions and derives the key that encrypts saved provider keys, so rotating it signs everyone out and makes saved provider keys unreadable (people reconnect them). Keep it in the deployment's secret store. |
 | `DATABASE_URL` | The server-only Neon connection string injected by the integration. `POSTGRES_URL` also works. |
 | `VOICE_SUITE_CLOUD_SIGNUP_CODE` | Optional. Lets people create their own account with this access code (at least 8 characters). Share it only with authorised users. |
-| `VOICE_SUITE_CLOUD_SIGNUP` | Optional. `open` allows sign-up without a code. Without this or a code, accounts come only from invitations. |
+| `VOICE_SUITE_CLOUD_SIGNUP` | Optional. `open` allows sign-up without a code. Not recommended on a public site: anyone can then use the 100 account slots and the shared 128 MiB. Without this or a code, accounts come only from invitations. |
 | `VOICE_SUITE_CLOUD_BUDGET` | Optional. JSON with a positive `monthly` amount in USD and cost ceilings for operator-paid operations, and stricter per-request estimates for people's own keys. |
 | `ELEVENLABS_API_KEY` | Optional operator key with voice creation, deletion and speech permissions, for invited accounts only. |
 | `OPENAI_API_KEY` | Optional operator key for preset speech and transcription, for invited accounts only. |
@@ -20,7 +20,7 @@ Use the Neon integration connected to the existing `voice-suite` Vercel project.
 
 ### Accounts
 
-People sign in with a username and password (scrypt-hashed; ten wrong passwords lock the account for 15 minutes) or with a one-time invitation. Self-service accounts can be created with the access code. Each account can set or change its password, and **Account → Delete account** revokes its ElevenLabs voices and deletes its recordings, takes, projects and keys. Sessions are eight-hour, host-only, Secure, HttpOnly cookies. Browser requests never receive provider or database credentials.
+People sign in with a username and password (scrypt-hashed; at most ten password checks per account every 15 minutes, counted before checking, including password changes and account deletion) or with a one-time invitation. An invitation never opens an account someone created for themselves. Changing the password or deleting the account ends every earlier session. Self-service accounts can be created with the access code. Each account can set or change its password, and **Account → Delete account** revokes its ElevenLabs voices with the key that created each one (stopping if ElevenLabs refuses, so nothing is reported deleted while a voice remains), then deletes its recordings, takes, projects and keys. Sessions are eight-hour, host-only, Secure, HttpOnly cookies. Browser requests never receive provider or database credentials.
 
 ### Provider keys
 
@@ -42,7 +42,7 @@ Give the person their own one-time invitation over a private channel. It expires
 
 ### Cloning workflow
 
-A person records or uploads 30–75 seconds of their own voice, confirms ownership before the recording is stored, and separately approves sending audio or text to the selected provider. ElevenLabs Instant Voice Cloning uses the saved recording and must return a usable voice before synthesis. A request for provider verification blocks synthesis. Generated takes belong to the selected project, play in the page and download as MP3 files carrying a synthetic-audio ID3 tag. Deleting a profile revokes its ElevenLabs voice as well as deleting the stored reference. [ElevenLabs voice-clone API](https://elevenlabs.io/docs/api-reference/voices/ivc/create)
+A person records or uploads their own voice (3 to 74 seconds are accepted; ElevenLabs recommends at least 30 seconds of clean speech), confirms ownership before the recording is stored, and separately approves sending audio or text to the selected provider. ElevenLabs Instant Voice Cloning uses the saved recording and must return a usable voice before synthesis. A request for provider verification blocks synthesis. Generated takes belong to the selected project, play in the page and download as MP3 files carrying a synthetic-audio ID3 tag. Deleting a profile revokes its ElevenLabs voice as well as deleting the stored reference. [ElevenLabs voice-clone API](https://elevenlabs.io/docs/api-reference/voices/ivc/create)
 
 ### Provider and subscription availability
 

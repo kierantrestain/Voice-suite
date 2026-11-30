@@ -4432,7 +4432,7 @@
     "ownSpend": "Twoje klucze: {{used}} z {{limit}} szacunkowo w tym miesiącu.",
     "userBudget": "Osiągnięto miesięczny limit. Zwiększ go w sekcji Dostawcy.",
     "connectToClone": "Połącz ElevenLabs w sekcji Dostawcy, aby sklonować ten głos.",
-    "cloneHint": "Nagraj lub prześlij 30–75 sekund wyraźnej mowy jednej osoby.",
+    "cloneHint": "Nagraj lub prześlij 30–74 sekund wyraźnej mowy jednej osoby.",
     "account": "Konto",
     "setPassword": "Ustaw hasło",
     "deleteAccount": "Usuń konto",

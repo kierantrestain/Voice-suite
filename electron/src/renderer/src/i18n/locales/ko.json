@@ -4400,7 +4400,7 @@
     "ownSpend": "내 키: 이번 달 예상 {{used}} / {{limit}}",
     "userBudget": "월 한도에 도달했습니다. 제공업체에서 한도를 높이세요.",
     "connectToClone": "이 음성을 복제하려면 제공업체에서 ElevenLabs를 연결하세요.",
-    "cloneHint": "한 명의 화자가 또렷하게 말한 30–75초 분량을 녹음하거나 업로드하세요.",
+    "cloneHint": "한 명의 화자가 또렷하게 말한 30–74초 분량을 녹음하거나 업로드하세요.",
     "account": "계정",
     "setPassword": "비밀번호 설정",
     "deleteAccount": "계정 삭제",

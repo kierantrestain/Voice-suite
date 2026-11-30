@@ -770,9 +770,13 @@ function SignIn({
                 <Input
                   required
                   autoComplete="username"
-                  minLength={3}
-                  maxLength={32}
-                  pattern="[A-Za-z0-9][A-Za-z0-9\-]{2,31}"
+                  minLength={tab === 'signup' ? 3 : 2}
+                  maxLength={tab === 'signup' ? 32 : 48}
+                  pattern={
+                    tab === 'signup'
+                      ? '[A-Za-z0-9][A-Za-z0-9\\-]{2,31}'
+                      : '[A-Za-z0-9][A-Za-z0-9\\-]{1,47}'
+                  }
                   title={t('studioCloud.usernameRule')}
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}

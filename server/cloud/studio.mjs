@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import {
   accountAssets,
   assetPath,
+  MAX_ACCOUNT_AUDIO,
+  MAX_STORED_AUDIO,
   account,
   currentMonth,
   DEFAULT_OWN_CAP,
@@ -12,7 +14,7 @@ import {
   update,
 } from './store.mjs';
 import { cloudConfig, pcmRecording, PROVIDERS, providers } from './providers.mjs';
-import { readInvite, sessionActor, sessionCookie } from './session.mjs';
+import { newSessionId, readInvite, sessionClaims, sessionCookie } from './session.mjs';
 import { checkPassword, hashPassword, openKey, sameSecret, sealKey } from './secrets.mjs';
 
 const ID = /^[a-f0-9-]{36}$/;
@@ -174,19 +176,49 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
     };
   }
 
+  /** The ElevenLabs key that owns a voice: the operator's, or the person's own key that created it. */
+  function voiceOwnerKey(actor, user, owner = 'operator') {
+    if (owner === 'operator') return config.keys.elevenlabs || null;
+    const sealed = user.keys?.elevenlabs;
+    return sealed?.fingerprint === owner ? openKey(config.secret, actor, 'elevenlabs', sealed) : null;
+  }
+
+  /**
+   * Revoke each profile's ElevenLabs voice with the key that created it. A voice
+   * whose key no longer exists anywhere cannot be reached and is skipped; a
+   * provider failure stops the caller so nothing is reported as removed while
+   * it still exists.
+   */
   async function revokeVoices(actor, user, profiles) {
-    let failed = 0;
     for (const profile of profiles) {
       if (!profile.voice) continue;
-      const cred = credential(actor, user, 'elevenlabs', false);
-      if (!cred || cred.owner !== (profile.voiceKey ?? 'operator')) continue;
-      try {
-        await provider.revoke(cred.key, profile.voice);
-      } catch {
-        failed++;
-      }
+      const key = voiceOwnerKey(actor, user, profile.voiceKey);
+      if (key) await provider.revoke(key, profile.voice);
     }
-    return failed;
+  }
+
+  /** Count a password attempt atomically before checking it; refuse once the window is used up. */
+  async function passwordAttempt(name) {
+    await update(storage(), (state) => {
+      const record = Object.hasOwn(state.accounts, name) ? state.accounts[name].login : null;
+      if (!record) return;
+      const now = Math.floor(Date.now() / 1000);
+      if ((record.lockedUntil ?? 0) > now) throw new StudioError(429, 'cloud.locked');
+      record.failures = (record.failures ?? 0) + 1;
+      if (record.failures > LOCK_AFTER) {
+        record.failures = 0;
+        record.lockedUntil = now + LOCK_SECONDS;
+        throw new StudioError(429, 'cloud.locked');
+      }
+    });
+  }
+
+  function passwordAccepted(state, name) {
+    const record = state.accounts[name]?.login;
+    if (record) {
+      delete record.failures;
+      delete record.lockedUntil;
+    }
   }
 
   async function handle(request) {
@@ -196,7 +228,7 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
     if (method === 'GET' && action === 'status') {
       return json({
         configured: config.ready,
-        authenticated: config.ready && Boolean(sessionActor(request, config.secret)),
+        authenticated: config.ready && Boolean(sessionClaims(request, config.secret)),
         signup: config.ready ? config.signup : 'closed',
       });
     }
@@ -214,7 +246,7 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
         typeof body.code === 'string' ? body.code.trim() : '',
       );
       if (!invite) throw new StudioError(401, 'cloud.invite');
-      await update(storage(), (state) => {
+      const sid = await update(storage(), (state) => {
         const now = Date.now() / 1000;
         for (const nonce of Object.keys(state.redeemed))
           if (state.redeemed[nonce] <= now) delete state.redeemed[nonce];
@@ -223,9 +255,14 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
           assertCapacity(Object.keys(state.accounts), 100);
           state.accounts[invite.sub] = { profiles: [], projects: [], takes: [], usage: {} };
         }
+        const user = state.accounts[invite.sub];
+        // An invitation never opens an account someone created for themselves.
+        if (user.selfService) throw new StudioError(409, 'cloud.nameTaken');
+        user.sid ??= newSessionId();
         state.redeemed[invite.nonce] = invite.exp;
+        return user.sid;
       });
-      return empty({ 'Set-Cookie': sessionCookie(config.secret, invite.sub) });
+      return empty({ 'Set-Cookie': sessionCookie(config.secret, invite.sub, sid) });
     }
 
     if (method === 'POST' && action === 'signup') {
@@ -239,6 +276,7 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
       const name = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
       if (!USERNAME.test(name)) throw new StudioError(400, 'cloud.username');
       const login = await hashPassword(password(body.password));
+      const sid = newSessionId();
       await update(storage(), (state) => {
         if (Object.hasOwn(state.accounts, name)) throw new StudioError(409, 'cloud.nameTaken');
         assertCapacity(Object.keys(state.accounts), 100);
@@ -252,59 +290,45 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
           cap: DEFAULT_OWN_CAP,
           ownReserved: 0,
           login,
+          sid,
         };
       });
-      return empty({ 'Set-Cookie': sessionCookie(config.secret, name) });
+      return empty({ 'Set-Cookie': sessionCookie(config.secret, name, sid) });
     }
 
     if (method === 'POST' && action === 'login') {
       const body = await input(request, 2048);
       const name = typeof body.username === 'string' ? body.username.trim().toLowerCase() : '';
       const given = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
+      const known = ACCOUNT.test(name);
+      if (known) await passwordAttempt(name);
       const { state } = await storage().workspace();
-      const user = ACCOUNT.test(name) && Object.hasOwn(state.accounts, name) ? state.accounts[name] : null;
-      if ((user?.login?.lockedUntil ?? 0) > Date.now() / 1000)
-        throw new StudioError(429, 'cloud.locked');
-      const ok = await checkPassword(given, user?.login);
-      if (!ok) {
-        if (user?.login)
-          await update(storage(), (next) => {
-            const record = next.accounts[name]?.login;
-            if (!record) return;
-            record.failures = (record.failures ?? 0) + 1;
-            if (record.failures >= LOCK_AFTER) {
-              record.failures = 0;
-              record.lockedUntil = Math.floor(Date.now() / 1000) + LOCK_SECONDS;
-            }
-          });
-        throw new StudioError(401, 'cloud.login');
-      }
-      if (user.login.failures || user.login.lockedUntil)
-        await update(storage(), (next) => {
-          const record = next.accounts[name]?.login;
-          if (record) {
-            delete record.failures;
-            delete record.lockedUntil;
-          }
-        });
-      return empty({ 'Set-Cookie': sessionCookie(config.secret, name) });
+      const user = known && Object.hasOwn(state.accounts, name) ? state.accounts[name] : null;
+      if (!(await checkPassword(given, user?.login))) throw new StudioError(401, 'cloud.login');
+      const sid = await update(storage(), (next) => {
+        passwordAccepted(next, name);
+        return (next.accounts[name].sid ??= newSessionId());
+      });
+      return empty({ 'Set-Cookie': sessionCookie(config.secret, name, sid) });
     }
 
     if (method === 'POST' && action === 'signout') {
       return empty({ 'Set-Cookie': sessionCookie(config.secret, null) });
     }
 
-    const actor = sessionActor(request, config.secret);
-    if (!actor) throw new StudioError(401, 'cloud.session');
+    const session = sessionClaims(request, config.secret);
+    if (!session) throw new StudioError(401, 'cloud.session');
+    const actor = session.sub;
+    const sid = session.sid ?? null;
     const db = storage();
-    const read = async () => account((await db.workspace()).state, actor);
+    const read = async () => account((await db.workspace()).state, actor, sid);
     const change = (mutate, audio) =>
-      update(db, (state) => mutate(account(state, actor), state), audio);
+      update(db, (state) => mutate(account(state, actor, sid), state), audio);
     const elevenOwner = (user) => credential(actor, user, 'elevenlabs', false)?.owner ?? null;
 
     if (method === 'GET' && action === 'workspace') {
       const { state } = await db.workspace();
-      const user = account(state, actor);
+      const user = account(state, actor, sid);
       const month = currentMonth(state);
       const owner = elevenOwner(user);
       return json({
@@ -405,24 +429,36 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
     if (method === 'PUT' && action === 'password') {
       const body = await input(request, 2048);
       const next = await hashPassword(password(body.password));
-      const user = await read();
-      if (user.login && !(await checkPassword(String(body.current ?? '').slice(0, 200), user.login)))
-        throw new StudioError(401, 'cloud.login');
+      let user = await read();
+      if (user.login) {
+        await passwordAttempt(actor);
+        user = await read();
+        if (!(await checkPassword(String(body.current ?? '').slice(0, 200), user.login)))
+          throw new StudioError(401, 'cloud.login');
+      }
+      // A new password ends every other session; this browser gets a fresh one.
+      const fresh = newSessionId();
       await change((user) => {
         user.login = next;
+        user.sid = fresh;
       });
-      return empty();
+      return empty({ 'Set-Cookie': sessionCookie(config.secret, actor, fresh) });
     }
 
     if (method === 'DELETE' && action === 'account') {
       const body = await input(request, 2048);
-      const user = await read();
+      let user = await read();
       if (body.confirm !== actor) throw new StudioError(400, 'cloud.invalidInput');
-      if (user.login && !(await checkPassword(String(body.password ?? '').slice(0, 200), user.login)))
-        throw new StudioError(401, 'cloud.login');
+      if (user.login) {
+        await passwordAttempt(actor);
+        user = await read();
+        if (!(await checkPassword(String(body.password ?? '').slice(0, 200), user.login)))
+          throw new StudioError(401, 'cloud.login');
+      }
+      // Any revoke failure stops here, so the account is never deleted while its voices remain.
       await revokeVoices(actor, user, user.profiles);
       await update(db, (state) => {
-        account(state, actor);
+        account(state, actor, sid);
         delete state.accounts[actor];
       });
       await db.deleteAudio(accountAssets(actor));
@@ -476,6 +512,11 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
       try {
         const recording = await db.getAudio(assetPath(actor, profile.id + '.wav'));
         if (!recording) throw new StudioError(404, 'cloud.missing');
+        // A voice made with another ElevenLabs account is revoked there before it is replaced.
+        if (profile.voice) {
+          const previous = voiceOwnerKey(actor, await read(), profile.voiceKey);
+          if (previous) await provider.revoke(previous, profile.voice);
+        }
         voice = await provider.clone(cred.key, profile.name, recording);
       } catch (error) {
         await change((user) => {
@@ -514,10 +555,14 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
         return profile;
       });
       if (item.voice) {
-        const user = await read();
-        const cred = credential(actor, user, 'elevenlabs', false);
-        if (cred && cred.owner === (item.voiceKey ?? 'operator'))
-          await provider.revoke(cred.key, item.voice);
+        try {
+          await revokeVoices(actor, await read(), [item]);
+        } catch (error) {
+          await change((user) => {
+            delete owned(user.profiles, id).deleting;
+          });
+          throw error;
+        }
       }
       await change(
         (user) => {
@@ -535,6 +580,13 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
       if (body.confirm !== true) throw new StudioError(400, 'cloud.consent');
       const script = label(body.text, 1500);
       const cred = credential(actor, await read(), body.provider);
+      // Refuse before paying the provider when the result could not be stored.
+      if (db.audioBytes) {
+        const used = await db.audioBytes(accountAssets(actor));
+        const room = 2 * 1024 * 1024;
+        if (used.account + room > MAX_ACCOUNT_AUDIO || used.total + room > MAX_STORED_AUDIO)
+          throw new StudioError(409, 'cloud.storageLimit');
+      }
       const take = {
         id: randomUUID(),
         provider: body.provider,

@@ -28,11 +28,15 @@ export function newWorkspace() {
   return { version: 1, redeemed: {}, accounts: {}, month: '', reserved: 0 };
 }
 
-export function account(state, actor) {
+export function account(state, actor, sid) {
   // Only an invitation or sign-up creates an account, and Object.hasOwn
   // keeps reserved object property names from becoming an identity.
   if (!Object.hasOwn(state.accounts, actor)) throw new StudioError(401, 'cloud.session');
-  return state.accounts[actor];
+  const user = state.accounts[actor];
+  // A session belongs to one generation of the account: deleting and re-creating
+  // the name, or changing the password, ends every earlier session.
+  if (sid !== undefined && (user.sid ?? null) !== sid) throw new StudioError(401, 'cloud.session');
+  return user;
 }
 
 export function currentMonth(state) {
@@ -79,6 +83,7 @@ export function reserveOwn(state, actor, action, microDollars) {
 }
 
 export const DEFAULT_OWN_CAP = 5_000_000;
+export { MAX_STORED_AUDIO };
 
 function accountPrefix(path) {
   return path.slice(0, path.lastIndexOf('/') + 1);
@@ -165,6 +170,15 @@ export function privatePostgresStore(env) {
           : await sql`UPDATE voice_suite_cloud_workspaces SET state = ${data}::jsonb, revision = revision + 1
             WHERE namespace = ${namespace} AND revision = ${revision} RETURNING revision`;
       return rows.length === 1;
+    },
+    /** Stored audio bytes for one account and for the whole database. */
+    async audioBytes(prefix) {
+      await ready();
+      const [row] = await sql`SELECT coalesce(sum(stored_bytes), 0)::bigint AS total,
+        coalesce(sum(stored_bytes) FILTER (WHERE namespace = ${namespace}
+          AND starts_with(path, ${prefix})), 0)::bigint AS account
+        FROM voice_suite_cloud_audio`;
+      return { total: Number(row.total), account: Number(row.account) };
     },
     /** Remove every stored recording and take under one account's prefix. */
     async deleteAudio(prefix) {

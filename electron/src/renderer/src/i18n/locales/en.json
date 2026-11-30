@@ -4400,7 +4400,7 @@
     "ownSpend": "Your keys: {{used}} of {{limit}} estimated this month.",
     "userBudget": "Your monthly limit has been reached. Raise it under Providers.",
     "connectToClone": "Connect ElevenLabs under Providers to clone this voice.",
-    "cloneHint": "Record or upload 30–75 seconds of clear speech from one speaker.",
+    "cloneHint": "Record or upload 30–74 seconds of clear speech from one speaker.",
     "account": "Account",
     "setPassword": "Set password",
     "deleteAccount": "Delete account",

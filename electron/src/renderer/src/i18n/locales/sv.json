@@ -4400,7 +4400,7 @@
     "ownSpend": "Dina nycklar: {{used}} av {{limit}} uppskattat denna månad.",
     "userBudget": "Din månadsgräns är nådd. Höj den under Leverantörer.",
     "connectToClone": "Anslut ElevenLabs under Leverantörer för att klona den här rösten.",
-    "cloneHint": "Spela in eller ladda upp 30–75 sekunder tydligt tal från en talare.",
+    "cloneHint": "Spela in eller ladda upp 30–74 sekunder tydligt tal från en talare.",
     "account": "Konto",
     "setPassword": "Ange lösenord",
     "deleteAccount": "Radera konto",

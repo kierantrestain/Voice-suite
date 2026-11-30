@@ -507,3 +507,151 @@ test('key submissions are rate limited per account', async () => {
   assert.deepEqual(statuses, [400, 400, 400, 400, 400, 429]);
   assert.equal(checks, 5);
 });
+
+const baseEnv = {
+  VOICE_SUITE_CLOUD_ENABLED: '1',
+  VOICE_SUITE_CLOUD_SECRET: secret,
+  DATABASE_URL: 'postgresql://fixture.invalid/voice-suite',
+  VOICE_SUITE_CLOUD_SIGNUP: 'open',
+};
+const cookieOf = (response) => response.headers.get('set-cookie').split(';')[0];
+
+test('an invitation never opens an account someone created for themselves', async () => {
+  const send = client(createCloudStudio({ env: baseEnv, store: memoryStore() }));
+  await send('signup', { method: 'POST', body: { username: 'alice', password: 'squatter password' } });
+  const redeemed = await send('signin', {
+    method: 'POST',
+    body: { code: createInvite(secret, 'alice') },
+  });
+  assert.deepEqual([redeemed.status, (await redeemed.json()).error], [409, 'cloud.nameTaken']);
+});
+
+test('deleting an account or changing its password ends earlier sessions', async () => {
+  const send = client(createCloudStudio({ env: baseEnv, store: memoryStore() }));
+  const body = { username: 'dave', password: 'first dave password' };
+  const old = cookieOf(await send('signup', { method: 'POST', body }));
+  const other = cookieOf(await send('login', { method: 'POST', body }));
+  const changed = await send('password', {
+    cookie: old,
+    method: 'PUT',
+    body: { current: body.password, password: 'second dave password' },
+  });
+  assert.equal(changed.status, 204);
+  const fresh = cookieOf(changed);
+  assert.equal((await send('workspace', { cookie: other })).status, 401);
+  assert.equal((await send('workspace', { cookie: old })).status, 401);
+  assert.equal((await send('workspace', { cookie: fresh })).status, 200);
+  const deleted = await send('account', {
+    cookie: fresh,
+    method: 'DELETE',
+    body: { confirm: 'dave', password: 'second dave password' },
+  });
+  assert.equal(deleted.status, 204);
+  await send('signup', { method: 'POST', body: { username: 'dave', password: 'new owner password' } });
+  assert.equal((await send('workspace', { cookie: fresh })).status, 401);
+});
+
+test('parallel password guesses cannot pass the attempt limit', async () => {
+  const send = client(createCloudStudio({ env: baseEnv, store: memoryStore() }));
+  const body = { username: 'carol', password: 'carol real password' };
+  await send('signup', { method: 'POST', body });
+  const guesses = await Promise.all(
+    Array.from({ length: 30 }, (_, n) =>
+      send('login', { method: 'POST', body: { ...body, password: 'guess number ' + n } }),
+    ),
+  );
+  let checked = guesses.filter((response) => response.status === 401).length;
+  // Keep guessing one at a time until the window closes: still no more than ten checks in total.
+  for (let n = 0; n < 15; n++) {
+    const status = (
+      await send('login', { method: 'POST', body: { ...body, password: 'late guess ' + n } })
+    ).status;
+    if (status === 429) break;
+    if (status === 401) checked++;
+  }
+  assert.ok(checked <= 10, `${checked} guesses reached the password check`);
+  assert.equal((await send('login', { method: 'POST', body })).status, 429);
+});
+
+test('voices are revoked with the key that created them', async () => {
+  const revoked = [];
+  const env = {
+    ...baseEnv,
+    VOICE_SUITE_CLOUD_SIGNUP: '',
+    ELEVENLABS_API_KEY: 'operator-elevenlabs-key',
+    VOICE_SUITE_CLOUD_BUDGET: JSON.stringify({ monthly: 5, clone: 0.01 }),
+  };
+  let created = 0;
+  const send = client(
+    createCloudStudio({
+      env,
+      store: memoryStore(),
+      fetchImpl: async (url, init) => {
+        const key = init.headers['xi-api-key'];
+        if (url.endsWith('/models')) return Response.json([]);
+        if (url.endsWith('/voices/add')) return Response.json({ voice_id: `voice-${++created}-x` });
+        if (init.method === 'DELETE') {
+          revoked.push([key, url.split('/').pop()]);
+          return new Response(null, { status: 200 });
+        }
+        throw new Error('Unexpected provider call ' + url);
+      },
+    }),
+  );
+  const cookie = cookieOf(
+    await send('signin', { method: 'POST', body: { code: createInvite(secret, 'invitee') } }),
+  );
+  const form = new FormData();
+  form.set('name', 'Invitee voice');
+  form.set('consent', 'own-voice');
+  form.set('audio', voice(), 'reference.wav');
+  const profile = await (await send('profile', { cookie, method: 'POST', body: form })).json();
+  await send('clone', { cookie, method: 'POST', body: { id: profile.id, confirm: true } });
+  await send('key', {
+    cookie,
+    method: 'PUT',
+    body: { provider: 'elevenlabs', key: 'sk_own_key_for_invitee_000000' },
+  });
+  // Re-cloning with the person's own key first revokes the operator-owned voice.
+  await send('clone', { cookie, method: 'POST', body: { id: profile.id, confirm: true } });
+  assert.deepEqual(revoked, [['operator-elevenlabs-key', 'voice-1-x']]);
+  const deleted = await send('account', {
+    cookie,
+    method: 'DELETE',
+    body: { confirm: 'invitee' },
+  });
+  assert.equal(deleted.status, 204);
+  assert.deepEqual(revoked.at(-1), ['sk_own_key_for_invitee_000000', 'voice-2-x']);
+});
+
+test('speech is refused before the provider call when storage is full', async () => {
+  let calls = 0;
+  const store = memoryStore();
+  store.audioBytes = async () => ({ account: 23 * 1024 * 1024, total: 30 * 1024 * 1024 });
+  const send = client(
+    createCloudStudio({
+      env: baseEnv,
+      store,
+      fetchImpl: async () => {
+        calls++;
+        return Response.json([]);
+      },
+    }),
+  );
+  const cookie = cookieOf(
+    await send('signup', { method: 'POST', body: { username: 'full', password: 'full account pw' } }),
+  );
+  await send('key', {
+    cookie,
+    method: 'PUT',
+    body: { provider: 'openai', key: 'sk-openai-key-for-full-account' },
+  });
+  const before = calls;
+  const response = await send('speech', {
+    cookie,
+    method: 'POST',
+    body: { provider: 'openai', text: 'Hello.', confirm: true },
+  });
+  assert.deepEqual([response.status, (await response.json()).error], [409, 'cloud.storageLimit']);
+  assert.equal(calls, before);
+});

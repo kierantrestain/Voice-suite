@@ -4400,7 +4400,7 @@
     "ownSpend": "Anahtarlarınız: bu ay tahmini {{used}} / {{limit}}.",
     "userBudget": "Aylık limitinize ulaşıldı. Sağlayıcılar bölümünden artırın.",
     "connectToClone": "Bu sesi klonlamak için Sağlayıcılar bölümünden ElevenLabs’i bağlayın.",
-    "cloneHint": "Tek bir konuşmacıdan 30–75 saniyelik net bir konuşma kaydedin veya yükleyin.",
+    "cloneHint": "Tek bir konuşmacıdan 30–74 saniyelik net bir konuşma kaydedin veya yükleyin.",
     "account": "Hesap",
     "setPassword": "Parola belirle",
     "deleteAccount": "Hesabı sil",

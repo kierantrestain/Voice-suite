@@ -4400,7 +4400,7 @@
     "ownSpend": "Deine Schlüssel: {{used}} von {{limit}} in diesem Monat geschätzt.",
     "userBudget": "Dein Monatslimit ist erreicht. Erhöhe es unter Anbieter.",
     "connectToClone": "Verbinde ElevenLabs unter Anbieter, um diese Stimme zu klonen.",
-    "cloneHint": "Nimm 30–75 Sekunden klare Sprache einer Person auf oder lade sie hoch.",
+    "cloneHint": "Nimm 30–74 Sekunden klare Sprache einer Person auf oder lade sie hoch.",
     "account": "Konto",
     "setPassword": "Passwort festlegen",
     "deleteAccount": "Konto löschen",

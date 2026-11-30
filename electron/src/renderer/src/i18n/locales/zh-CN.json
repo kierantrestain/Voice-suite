@@ -4400,7 +4400,7 @@
     "ownSpend": "你的密钥：本月预估 {{used}} / {{limit}}。",
     "userBudget": "已达到每月上限。请在服务提供商中提高上限。",
     "connectToClone": "请在服务提供商中连接 ElevenLabs 以克隆此声音。",
-    "cloneHint": "录制或上传 30–75 秒单人清晰语音。",
+    "cloneHint": "录制或上传 30–74 秒单人清晰语音。",
     "account": "账户",
     "setPassword": "设置密码",
     "deleteAccount": "删除账户",

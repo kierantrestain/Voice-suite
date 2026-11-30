@@ -4400,7 +4400,7 @@
     "ownSpend": "Je sleutels: {{used}} van {{limit}} geschat deze maand.",
     "userBudget": "Je maandlimiet is bereikt. Verhoog deze onder Providers.",
     "connectToClone": "Koppel ElevenLabs onder Providers om deze stem te klonen.",
-    "cloneHint": "Neem 30–75 seconden duidelijke spraak van één spreker op of upload die.",
+    "cloneHint": "Neem 30–74 seconden duidelijke spraak van één spreker op of upload die.",
     "account": "Account",
     "setPassword": "Wachtwoord instellen",
     "deleteAccount": "Account verwijderen",
