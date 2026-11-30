@@ -199,6 +199,9 @@ export function createCloudStudio({ env = process.env, store, fetchImpl = fetch 
 
   /** Count a password attempt atomically before checking it; refuse once the window is used up. */
   async function passwordAttempt(name) {
+    // Unknown names and accounts without a password never cause a write.
+    const { state: current } = await storage().workspace();
+    if (!Object.hasOwn(current.accounts, name) || !current.accounts[name].login) return;
     await update(storage(), (state) => {
       const record = Object.hasOwn(state.accounts, name) ? state.accounts[name].login : null;
       if (!record) return;

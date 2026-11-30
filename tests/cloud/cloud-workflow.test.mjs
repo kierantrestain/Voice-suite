@@ -655,3 +655,21 @@ test('speech is refused before the provider call when storage is full', async ()
   assert.deepEqual([response.status, (await response.json()).error], [409, 'cloud.storageLimit']);
   assert.equal(calls, before);
 });
+
+test('sign-in attempts for unknown names never write the workspace', async () => {
+  const store = memoryStore();
+  let writes = 0;
+  const replace = store.replaceWorkspace;
+  store.replaceWorkspace = (...args) => {
+    writes++;
+    return replace(...args);
+  };
+  const send = client(createCloudStudio({ env: baseEnv, store }));
+  for (let n = 0; n < 5; n++)
+    assert.equal(
+      (await send('login', { method: 'POST', body: { username: 'nobody-' + n, password: 'x'.repeat(12) } }))
+        .status,
+      401,
+    );
+  assert.equal(writes, 0);
+});
