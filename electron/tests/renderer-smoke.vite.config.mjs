@@ -38,6 +38,7 @@ export default defineConfig({
     alias: {
       '@': resolve(rendererRoot, 'src'),
       '@shared': resolve(rendererRoot, '../shared'),
+      '@ort-dist': resolve(electronRoot, '../node_modules/@huggingface/transformers/dist'),
       '@vercel/oidc': resolve(rendererRoot, 'src/lib/vercel-oidc-browser.ts'),
     },
     dedupe: ['react', 'react-dom'],

@@ -26,7 +26,9 @@ export function hostedCsp(html: string): string {
   return html.replace(/content="default-src 'self';[^"]*"/, () => {
     const policy = [
       "default-src 'self'",
-      "script-src 'self'",
+      // The ONNX runtime loader and WebAssembly ship with the site. Allow
+      // WebAssembly compilation without JS eval.
+      "script-src 'self' 'wasm-unsafe-eval'",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https: http://localhost:* http://127.0.0.1:*",
       "media-src 'self' blob: data: https: http://localhost:* http://127.0.0.1:*",
@@ -76,6 +78,8 @@ export default defineConfig({
     alias: {
       '@': resolve(root, 'src'),
       '@shared': resolve(import.meta.dirname, 'src/shared'),
+      // Free Browser Mode serves the ONNX runtime itself instead of loading it from a CDN.
+      '@ort-dist': resolve(import.meta.dirname, '../node_modules/@huggingface/transformers/dist'),
       '@vercel/oidc': resolve(root, 'src/lib/vercel-oidc-browser.ts'),
     },
     dedupe: ['react', 'react-dom'],

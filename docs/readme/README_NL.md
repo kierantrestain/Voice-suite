@@ -116,7 +116,7 @@ Voice Suite is built from this repository ([kierantrestain/Voice-suite](https://
 
 | Route | What runs where | Guide |
 |---|---|---|
-| **Hosted web app** (Vercel) | The interface is a static site; generation, cloning, dubbing and transcription run on a Voice Suite backend you host (Docker, CPU or NVIDIA GPU) and connect in **Settings → Sharing → Remote backend** with its API key | [Deployment](../../docs/handover/DEPLOYMENT.md) |
+| **Hosted web app** ([voice-suite.vercel.app](https://voice-suite.vercel.app)) | No install. Choose **Free Browser** (English speech and transcription on your device, no account), **Cloud** (an account with your own ElevenLabs, OpenAI or Groq key for voice cloning, speech and transcription, saved privately) or **Desktop app** (connect Voice Suite on your computer or a shared server) | [Cloud and browser](../../docs/handover/CLOUD.md) · [Deployment](../../docs/handover/DEPLOYMENT.md) |
 | **Inference backend** (Docker) | `docker compose -f deploy/inference-backend/docker-compose.yml up -d --build` | [Deployment](../../docs/handover/DEPLOYMENT.md#2-inference-backend) |
 | **From source** (desktop or browser) | `git clone https://github.com/kierantrestain/Voice-suite.git`, then `bun run dev:web` or `bun run desktop` | [Get started](#get-started) |
 

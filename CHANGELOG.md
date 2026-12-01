@@ -8,6 +8,32 @@ metadata and the backend fallback mirror it.
 
 ## [Unreleased]
 
+## [0.6.1] — 2026-11-30
+
+The hosted site at voice-suite.vercel.app now works on its own: pick **Free Browser**, **Cloud** or **Desktop app** on first visit instead of being asked to connect an inference backend.
+
+**Highlights**
+
+- Cloud accounts: create an account, connect your own ElevenLabs, OpenAI or Groq key, record or upload your voice, clone it and generate, play and download speech
+- Your provider keys are verified, encrypted on the server, testable and removable, and capped by your own monthly limit
+- Free Browser Mode shows model download progress with Cancel, lists and removes saved models, and runs on computers without a GPU
+- Desktop pairing from the hosted site and a simpler native first-run model setup
+
+### Added
+
+- Cloud accounts with your own encrypted ElevenLabs, OpenAI or Groq keys and monthly limits, Free Browser model downloads you can follow, cancel and remove, secure desktop pairing and simpler native model setup (#8)
+- Cloud account deletion removes recordings, takes, projects, keys and the ElevenLabs voices Voice Suite created (#8)
+
+### Fixed
+
+- The hosted site no longer opens to disabled recording, cloning and upload controls or endless loading while no backend is connected (#8)
+- Free Browser speech now falls back to WebAssembly on browsers that expose WebGPU without a usable adapter (#8)
+- Storage settings show a readable error instead of an internal number when a cleanup fails (#8)
+
+### Docs
+
+- Cloud operator guide covers accounts, access codes, provider keys, spending limits and public production with private previews (#8)
+
 ## [0.6.0] — 2026-11-26
 
 **Highlights**

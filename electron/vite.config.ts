@@ -25,6 +25,8 @@ export default defineConfig({
     alias: {
       '@': resolve(import.meta.dirname, 'src/renderer/src'),
       '@shared': resolve(import.meta.dirname, 'src/shared'),
+      // Free Browser Mode serves the ONNX runtime itself instead of loading it from a CDN.
+      '@ort-dist': resolve(import.meta.dirname, '../node_modules/@huggingface/transformers/dist'),
       '@vercel/oidc': resolve(import.meta.dirname, 'src/renderer/src/lib/vercel-oidc-browser.ts'),
     },
     dedupe: ['react', 'react-dom'],
