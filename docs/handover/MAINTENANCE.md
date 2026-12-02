@@ -97,6 +97,5 @@ a hosted build before merging. Keep upstream credit and AGPL notices intact.
 ## Licence obligations (AGPL-3.0)
 
 - Keep `LICENSE` and `LICENSE-NOTICE.md` (upstream copyright and attribution).
-- Anyone who interacts with a deployed Voice Suite over a network must be able to get the
-  corresponding source: this public repository satisfies that; keep in-app links to it.
+- Offer network users the complete corresponding source for the exact deployed revision. Publish the application sources, release modifications and required build and installation materials under AGPL-3.0, then place a prominent link to that exact source offer in the deployed interface. Verify the link from a customer session and retain the exact source alongside each distributed binary or image.
 - Model weights carry their own licences ([MODEL_CATALOG.md](MODEL_CATALOG.md)).

@@ -24,11 +24,7 @@ after the data changes (command in [MAINTENANCE.md](MAINTENANCE.md)).
 | Dubbing forced alignment | WhisperX + `wav2vec2_fairseq_base_ls960` | MIT | 2 vCPU x86-64, 7.8 GB RAM, no GPU | Verified on real MP4 upload → 2 timed segments → SRT/VTT export |
 | Provenance watermark | AudioSeal generator + detector (16-bit) | MIT (code) | 2 vCPU x86-64, 7.8 GB RAM, no GPU | Confidence 1.0 on raw WAV, finished WAV, 24-bit/48 kHz WAV, FLAC, and MOSS-TTS-Nano 48 kHz clone; 0.992 on MP3 |
 
-Commercial Production Guard (`OMNIVOICE_COMMERCIAL_ONLY=1` / `/api/settings/commercial-mode`)
-blocks `noncommercial` (including `k2-fsa/OmniVoice`, `Serveurperso/OmniVoice-GGUF`,
-`facebook/nllb-200-distilled-600M`) and `unknown` models at the backend chokepoint
-(`model_acceptance.ensure_accepted`) with HTTP 403 (`commercial_guard_blocked`), even if
-previously accepted for personal use.
+Operator-locked mode (`OMNIVOICE_COMMERCIAL_ONLY=1`) refuses backend startup because no model release is cleared for commercial use. The in-app Commercial Production Guard rejects model identities at the backend acceptance checks. Catalogue licence labels and benchmarks describe the upstream artifacts and test setup. Commercial rights require verification of the complete model release.
 
 Not benchmarked on physical GPU/Apple Silicon hardware here: NVIDIA CUDA, AMD ROCm, and
 Apple Silicon MPS/MLX paths. See [KNOWN_LIMITATIONS.md](KNOWN_LIMITATIONS.md).

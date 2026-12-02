@@ -88,6 +88,16 @@ def test_locked_commercial_deployment_refuses_startup(monkeypatch):
     with pytest.raises(RuntimeError, match="no verified model release"):
         require_commercial_deployment_ready()
 
+    result = subprocess.run(
+        [sys.executable, "-m", "uvicorn", "backend.main:app", "--lifespan", "off"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
+    assert result.returncode != 0
+    assert "no verified model release" in result.stderr
+
 
 def test_commercial_mode_api_persistence_and_env_lock(isolated_db, monkeypatch):
     from api.routers import settings as settings_router
