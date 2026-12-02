@@ -34,7 +34,7 @@ verified 2026-11-26.
 | Gate | Status | Notes |
 |---|---|---|
 | Licence register: code vs weights, evidence | ✅ | `backend/config/model_licenses.json` (70 models), UI badges trust authoritative categories |
-| Restricted models blocked in commercial production | ✅ | Backend-enforced Commercial Production Guard (`OMNIVOICE_COMMERCIAL_ONLY=1` / `/api/settings/commercial-mode`) returns HTTP 403 `commercial_guard_blocked` for CC-BY-NC & unverified models even after personal acceptance |
+| Restricted models blocked in commercial production | Pending | The operator-locked backend refuses startup. Verify alternate runtime and download paths before any commercial release. |
 | Commercial cloning engine runs on CPU | ✅ | **MOSS-TTS-Nano** (`Apache-2.0`, 100M, 20 langs, 48 kHz) installed via one-click sidecar, real zero-shot clone verified: warm RTF 2.37 on 2 vCPU, 0 clipped samples, AudioSeal confidence 1.0, 0% WER transcript |
 | CPU benchmarks (KittenTTS, MOSS-TTS-Nano, faster-whisper, WhisperX, AudioSeal) | ✅ | Measured on 2 vCPU / 7.8 GiB RAM Linux x86-64 (see `QA_REPORT.md`) |
 | Physical Apple Silicon MPS/MLX & NVIDIA CUDA benchmarks | ❌ | No physical Apple Silicon or NVIDIA GPU hardware available in this Linux CPU VM (MPS diagnostics & macOS arm64 desktop packaging verified on GitHub Actions `macos-15`) |

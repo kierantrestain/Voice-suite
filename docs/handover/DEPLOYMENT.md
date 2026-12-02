@@ -75,8 +75,7 @@ deploy/inference-backend/backend.sh stop
 Settings and the generated 256-bit API key live in `~/.voice-suite-backend/backend.env`
 (`0600`). By default `backend.sh` enables `OMNIVOICE_SERVER_MODE=1`,
 `OMNIVOICE_LOOPBACK_REQUIRES_KEY=1`, and `OMNIVOICE_ANALYTICS_DISABLED=1`; pass
-`--commercial-only` to also lock `OMNIVOICE_COMMERCIAL_ONLY=1` (blocks CC-BY-NC and
-unverified weights with HTTP 403).
+`--commercial-only` to set `OMNIVOICE_COMMERCIAL_ONLY=1`. The backend currently refuses to start in this mode because zero model releases are approved.
 
 ### Option B — Docker Compose
 
@@ -84,7 +83,7 @@ unverified weights with HTTP 403).
 cp deploy/inference-backend/.env.example deploy/inference-backend/.env
 # edit .env: OMNIVOICE_API_KEY=$(openssl rand -base64 48)
 #            OMNIVOICE_ALLOWED_ORIGINS=https://voice-suite.vercel.app
-#            OMNIVOICE_COMMERCIAL_ONLY=1   # recommended for commercial studio use
+#            OMNIVOICE_COMMERCIAL_ONLY=1   # startup is blocked pending release clearance
 docker compose --env-file deploy/inference-backend/.env \
   -f deploy/inference-backend/docker-compose.yml up -d --build
 # NVIDIA GPU: add  -f deploy/inference-backend/docker-compose.gpu.yml
@@ -110,9 +109,7 @@ Pick one:
   authentication by arriving as `127.0.0.1`.
 - `OMNIVOICE_ALLOWED_ORIGINS` must list the exact Vercel origin(s) (no trailing slash).
   Preview deployments have their own origins; add one if you want to test a preview.
-- `OMNIVOICE_COMMERCIAL_ONLY=1` locks Commercial Production Guard on at the backend
-  chokepoint (`model_acceptance.ensure_accepted`), refusing CC-BY-NC and unverified models
-  with HTTP 403 (`commercial_guard_blocked`) even if previously accepted.
+- `OMNIVOICE_COMMERCIAL_ONLY=1` blocks backend startup while commercial release clearance is pending. The settings guard also rejects named and unidentified models at acceptance checks.
 - Do **not** set `OMNIVOICE_TRUST_HOST_LOOPBACK` or `FORWARDED_ALLOW_IPS=*` when a proxy
   runs on the same host — that would let proxied internet traffic look local.
 - Keep the backend port bound to loopback (`127.0.0.1:3900:3900`) and publish only
