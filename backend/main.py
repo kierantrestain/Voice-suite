@@ -1612,6 +1612,9 @@ from core.version import APP_VERSION  # single source of truth (pyproject metada
 async def lifespan(app: FastAPI):
     from core.runtime_owner import DataDirectoryLease
     from core.config import DATA_DIR
+    from services.model_acceptance import require_commercial_deployment_ready
+
+    require_commercial_deployment_ready()
     # One backend per data directory: two would race on the database, job
     # recovery and model files. Held through teardown, where workers can still
     # write. The short wait covers a restart whose predecessor is still exiting.

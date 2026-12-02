@@ -38,6 +38,9 @@ _REPO = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+(?::[\w.-]+)?\Z")
 _cache_lock = threading.Lock()
 _cache: tuple[float, dict] | None = None
 _TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
+# There are no exact model revisions with verified artifact closure and commercial rights.
+# Keep this empty until all concrete artifacts can be identified and checked at load time.
+_COMMERCIAL_MODEL_ALLOWLIST: frozenset[str] = frozenset()
 
 
 def _settings_store():
@@ -52,6 +55,12 @@ def commercial_mode_locked() -> bool:
     import os
 
     return os.environ.get(COMMERCIAL_MODE_ENV, "").strip().lower() in _TRUTHY_ENV
+
+
+def require_commercial_deployment_ready() -> None:
+    """Fail before serving requests or starting background model work."""
+    if commercial_mode_locked():
+        raise RuntimeError("Commercial deployment is unavailable: no verified model release is approved.")
 
 
 def is_commercial_mode() -> bool:
@@ -92,13 +101,9 @@ class ModelLicenceNotAccepted(RuntimeError):
         self.models = models
         self.code = code
         names = ", ".join(m["repo_id"] for m in models)
-        if code == COMMERCIAL_GUARD_ERROR_CODE and models:
-            message = (
-                f"Blocked by Commercial Production Guard: {names} do not carry verified "
-                "commercial-use weights. Switch to a commercially permitted engine "
-                "(such as KittenTTS, MOSS-TTS-Nano, CosyVoice, VoxCPM2, or Faster-Whisper) "
-                "or turn off Commercial Production Guard for non-commercial work."
-            )
+        if code == COMMERCIAL_GUARD_ERROR_CODE:
+            subject = names or "an unidentified model"
+            message = f"Blocked by Commercial Production Guard: {subject} lacks verified commercial clearance."
         elif models:
             message = f"Licence not accepted for {names}. Review and accept it in Model Catalogue."
         else:
@@ -371,24 +376,22 @@ def revoke(repo_id: str) -> dict:
 
 def ensure_accepted(repo_ids: Iterable[str]) -> None:
     """Raise ``ModelLicenceNotAccepted`` for commercial-guard-blocked or unaccepted models."""
-    commercial_only = is_commercial_mode()
-    blocked_commercial = []
-    missing = []
-    for repo_id in dict.fromkeys(r for r in repo_ids if r):
-        state = status(repo_id)
-        if commercial_only and state["category"] in ("noncommercial", "unknown"):
-            blocked_commercial.append(
-                {k: state[k] for k in ("repo_id", "license", "category", "fingerprint")}
+    identities = list(dict.fromkeys(repo_id for repo_id in repo_ids if repo_id))
+    if is_commercial_mode():
+        blocked = [repo_id for repo_id in identities if repo_id not in _COMMERCIAL_MODEL_ALLOWLIST]
+        if blocked or not identities:
+            raise ModelLicenceNotAccepted(
+                [{"repo_id": repo_id, "license": None, "category": "unknown", "fingerprint": ""}
+                 for repo_id in blocked],
+                reason="commercial_production_guard",
+                code=COMMERCIAL_GUARD_ERROR_CODE,
             )
-            continue
+
+    missing = []
+    for repo_id in identities:
+        state = status(repo_id)
         if state["required"] and not state["accepted"]:
             missing.append({k: state[k] for k in ("repo_id", "license", "category", "fingerprint")})
-    if blocked_commercial:
-        raise ModelLicenceNotAccepted(
-            blocked_commercial,
-            reason="commercial_production_guard",
-            code=COMMERCIAL_GUARD_ERROR_CODE,
-        )
     if missing:
         raise ModelLicenceNotAccepted(missing)
 

@@ -72,14 +72,21 @@ def test_commercial_production_guard_blocks_noncommercial_even_after_acceptance(
         assert detail["code"] == model_acceptance.COMMERCIAL_GUARD_ERROR_CODE
         assert detail["reason"] == "commercial_production_guard"
 
-    # Commercial Apache-2.0 / MIT / CC-BY-4.0 models stay permitted.
-    model_acceptance.ensure_accepted([
-        "KittenML/kitten-tts-mini-0.8",
-        "OpenMOSS-Team/MOSS-TTS-Nano",
-        "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-        "openbmb/VoxCPM2",
-        "Systran/faster-whisper-base",
-    ])
+    # A permissive label and a local path cannot establish exact artifact rights.
+    for identities in (["KittenML/kitten-tts-mini-0.8"], [], ["local/model"]):
+        with pytest.raises(model_acceptance.ModelLicenceNotAccepted) as exc_info:
+            model_acceptance.ensure_accepted(identities)
+        assert exc_info.value.code == model_acceptance.COMMERCIAL_GUARD_ERROR_CODE
+
+
+def test_locked_commercial_deployment_refuses_startup(monkeypatch):
+    from services.model_acceptance import require_commercial_deployment_ready
+
+    monkeypatch.delenv("OMNIVOICE_COMMERCIAL_ONLY", raising=False)
+    require_commercial_deployment_ready()
+    monkeypatch.setenv("OMNIVOICE_COMMERCIAL_ONLY", "1")
+    with pytest.raises(RuntimeError, match="no verified model release"):
+        require_commercial_deployment_ready()
 
 
 def test_commercial_mode_api_persistence_and_env_lock(isolated_db, monkeypatch):
