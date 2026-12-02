@@ -11,13 +11,15 @@
 
 [VoiceStudio attribution and AGPL terms](LICENSE-NOTICE.md), [model licence registry](backend/config/model_licenses.json), [dynamic asset records](docs/licensing/model-license-data.json), [Python lock](uv.lock) and [JavaScript lock](bun.lock). The existing audit records zero commercially cleared models.
 
+[Python CycloneDX lockfile inventory](sbom.uv-lock.cdx.json) enumerates 297 non-development locked Python components across extras and platforms. Electron, mobile, container and model artifacts require additional inventories tied to an actual release.
+
 ## Commercial distribution permissions
 
 | Hosted SaaS | Paid licence | Private deployment | White-label | Required notices | Overall |
 | --- | --- | --- | --- | --- | --- |
 | NO | NO | NO | NO | NO | NO |
 
-The operator-locked backend now refuses startup, and its acceptance checks reject all model identities in commercial mode. Engineering must enforce exact model and artifact allowlisting across backend, alternate runtimes, downloads and locally supplied assets, then verify bypass prevention. Rights must be verified for exact weights, tokenizers and ancillary artifacts, including inference, redistribution and output rights. Engineering must verify an AGPL corresponding-source offer on the deployed service and fulfil binary distribution notices and source obligations.
+The operator-locked backend now refuses startup, and its acceptance checks reject all model identities in commercial mode. Engineering must enforce exact model and artifact allowlisting across direct Python SDK use, native iOS and Android inference, alternate workers, downloads and locally supplied assets, then verify bypass prevention. Rights must be verified for exact weights, tokenizers and ancillary artifacts, including inference, redistribution and output rights. Engineering must verify an AGPL corresponding-source offer on the deployed service and fulfil binary distribution notices and source obligations.
 
 ## Model evidence
 
